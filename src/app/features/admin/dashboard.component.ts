@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { Router } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { DataService } from '../../core/services/data.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -108,7 +108,7 @@ import { AuthService } from '../../core/services/auth.service';
               <button (click)="exportCSV()" class="px-4 py-2 border border-outline-variant rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors flex items-center gap-2" title="Descargar como CSV">
                 <span class="material-symbols-outlined text-[18px]">download</span> CSV
               </button>
-              <button (click)="exportExcel()" class="px-4 py-2 border border-outline-variant rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors flex items-center gap-2" title="Descargar como Excel">
+              <button (click)="exportExcel()" class="px-4 py-2 border border-outline-variant rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors flex items-center gap-2" title="Descargar CSV compatible con Excel">
                 <span class="material-symbols-outlined text-[18px]">table_chart</span> Excel
               </button>
               <button (click)="exportPDF()" class="px-4 py-2 border border-outline-variant rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors flex items-center gap-2" title="Descargar como PDF">
@@ -185,7 +185,7 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class DashboardComponent implements OnInit {
   private supabase = inject(SupabaseService).client;
-  private auth = inject(AuthService);
+  private data = inject(DataService);
   private router = inject(Router);
 
   assemblies = signal<any[]>([]);
@@ -197,50 +197,24 @@ export class DashboardComponent implements OnInit {
   newAssemblyName = '';
   alertMsg = signal('');
 
+
   async exportCSV() {
     if (this.assemblies().length === 0) return;
-    
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "ID,Nombre,Fecha,Estado\n";
-    
-    this.assemblies().forEach(asm => {
-      const id = asm.id;
-      const name = asm.name.replace(/,/g, ''); 
-      const date = new Date(asm.date).toLocaleDateString();
-      const status = 'Registrada';
-      csvContent += `${id},${name},${date},${status}\n`;
-    });
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "asambleas.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const { downloadCsvFile } = await import('../../core/utils/csv');
+    downloadCsvFile(
+      'asambleas.csv',
+      ['ID', 'Nombre', 'Fecha', 'Estado'],
+      this.assemblies().map((assembly) => [
+        assembly.id,
+        assembly.name,
+        new Date(assembly.date).toLocaleDateString(),
+        assembly.estado ?? 'Registrada',
+      ]),
+    );
   }
 
   async exportExcel() {
-    if (this.assemblies().length === 0) return;
-    
-    // Importación dinámica para el paquete de excel
-    const XLSX = await import('xlsx');
-    
-    // Preparamos los datos
-    const data = this.assemblies().map(asm => ({
-      ID: asm.id,
-      Nombre: asm.name,
-      Fecha: new Date(asm.date).toLocaleDateString(),
-      Estado: 'Registrada'
-    }));
-    
-    // Creamos la hoja de cálculo y el libro
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Asambleas');
-    
-    // Generamos y descargamos el archivo .xlsx
-    XLSX.writeFile(workbook, 'asambleas.xlsx');
+    await this.exportCSV();
   }
 
   async exportPDF() {
@@ -272,10 +246,6 @@ export class DashboardComponent implements OnInit {
   }
 
   ngOnInit() {
-    if (!this.auth.isAuthenticated()) {
-      this.router.navigate(['/admin/login']);
-      return;
-    }
     this.loadAssemblies();
   }
 
@@ -318,9 +288,11 @@ export class DashboardComponent implements OnInit {
     const date = new Date().toISOString().split('T')[0];
 
     try {
+      const { data: { session }, error: sessionError } = await this.supabase.auth.getSession();
+      if (sessionError || !session?.user) throw new Error('admin_session_required');
       const { error } = await this.supabase
         .from('assemblies')
-        .insert([{ name, date, created_by: this.auth.user()?.id }]);
+        .insert([{ name, date, created_by: session.user.id }]);
         
       if (error) throw error;
       this.loadAssemblies();
@@ -333,44 +305,15 @@ export class DashboardComponent implements OnInit {
     }
   }
 
+
   async deleteAssembly(id: string) {
-    if (!confirm('¿Estás seguro de que deseas eliminar esta asamblea? Se eliminarán también todas sus preguntas y votos.')) {
-      return;
-    }
+    if (!confirm('Solo se pueden eliminar asambleas sin preguntas con votos ni papeletas. Los votos existentes se conservan. ¿Deseas continuar?')) return;
     this.isLoading.set(true);
     try {
-      // Cascada manual para evitar errores de Foreign Key en Supabase
-      // 1. Borrar preguntas, opciones y responses atadas a preguntas
-      const { data: questions } = await this.supabase.from('survey_questions').select('id').eq('assembly_id', id);
-      const questionIds = questions?.map(q => q.id) || [];
-
-      if (questionIds.length > 0) {
-        await this.supabase.from('responses').delete().in('question_id', questionIds);
-        await this.supabase.from('votes').delete().in('question_id', questionIds);
-        await this.supabase.from('survey_options').delete().in('question_id', questionIds);
-        await this.supabase.from('survey_questions').delete().eq('assembly_id', id);
-      }
-
-      // 2. Borrar responses atadas a tokens por si quedó alguna
-      const { data: tokensData } = await this.supabase.from('tokens').select('id').eq('assembly_id', id);
-      const tokenIds = tokensData?.map(t => t.id) || [];
-      if (tokenIds.length > 0) {
-        await this.supabase.from('responses').delete().in('token_id', tokenIds);
-        await this.supabase.from('votes').delete().in('token_id', tokenIds);
-      }
-
-      await this.supabase.from('tokens').delete().eq('assembly_id', id);
-
-      const { error } = await this.supabase
-        .from('assemblies')
-        .delete()
-        .eq('id', id);
-        
-      if (error) throw error;
-      this.loadAssemblies();
-    } catch (e) {
-      console.error(e);
-      this.alertMsg.set('Hubo un error eliminando la asamblea. Por favor verifica las dependencias.');
+      await this.data.deleteAssembly(id);
+      await this.loadAssemblies();
+    } catch {
+      this.alertMsg.set('No se eliminó la asamblea. Puede conservar preguntas, códigos consumidos o votos; los registros se mantienen.');
     } finally {
       this.isLoading.set(false);
     }

@@ -5,6 +5,13 @@
 /tmp
 /out-tsc
 /bazel-out
+/.env
+/.env.*
+!/.env.example
+/public/runtime-config.js
+/scripts/load-codes.json
+/playwright-report
+/test-results
 
 # Node
 /node_modules

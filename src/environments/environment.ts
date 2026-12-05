@@ -1,5 +1,18 @@
+declare global {
+  interface Window {
+    __ASAMBLEA_CONFIG__?: {
+      supabaseUrl: string;
+      supabaseAnonKey: string;
+      summaryPollIntervalMs?: number;
+    };
+  }
+}
+
+const runtimeConfig = typeof window === 'undefined' ? undefined : window.__ASAMBLEA_CONFIG__;
+
 export const environment = {
-  production: false,
-  supabaseUrl: 'https://mkgrbseskoukfabrlreb.supabase.co',
-  supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1rZ3Jic2Vza291a2ZhYnJscmViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA3MDgyNTIsImV4cCI6MjA5NjI4NDI1Mn0.joWLGZrhsBtd-qM2ScAES4s7RKCQTViLq4f8VNWqAZ8',
+  production: true,
+  supabaseUrl: runtimeConfig?.supabaseUrl ?? '',
+  supabaseAnonKey: runtimeConfig?.supabaseAnonKey ?? '',
+  summaryPollIntervalMs: runtimeConfig?.summaryPollIntervalMs ?? 2_000,
 };

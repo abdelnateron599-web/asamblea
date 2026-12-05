@@ -3,8 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
-import { RealtimeService } from '../../core/services/realtime.service';
 import { AuthService } from '../../core/services/auth.service';
+import { DataService, TallySnapshot } from '../../core/services/data.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -37,7 +37,7 @@ import autoTable from 'jspdf-autotable';
                   <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                   </svg>
-                  Asistentes en Sala: <strong class="text-gray-900 ml-1">{{ realtime.activeAttendees() }}</strong>
+                  Votos registrados: <strong class="text-gray-900 ml-1">{{ tallySnapshot()?.total_votes ?? 0 }}</strong>
                 </span>
                 <span class="flex items-center gap-1">
                   <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -45,7 +45,22 @@ import autoTable from 'jspdf-autotable';
                   </svg>
                   Tokens Generados: <strong class="text-gray-900 ml-1">{{ tokensCount() }}</strong>
                 </span>
+                <button type="button" (click)="refreshTallySnapshot()" [disabled]="tallyLoading()"
+                  class="text-primary hover:underline disabled:opacity-50" aria-label="Actualizar resumen de votos">
+                  {{ tallyLoading() ? 'Actualizando…' : 'Actualizar resumen' }}
+                </button>
               </div>
+              <p *ngIf="tallyError()" class="mt-2 text-sm text-red-700" role="status" aria-live="polite">{{ tallyError() }}</p>
+              <label *ngIf="assembly()?.estado !== 'cerrada'" class="mt-4 inline-flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700">
+                <input type="checkbox" class="mt-1 accent-blue-700"
+                  [checked]="tallySnapshot()?.show_results_while_open ?? false"
+                  [disabled]="tallyLoading() || isUpdatingLiveResults()"
+                  (change)="toggleLiveResults($event)" />
+                <span>
+                  <span class="block font-medium">Mostrar resultados por opciÃ³n durante la votaciÃ³n</span>
+                  <span class="block text-xs text-gray-500">Desactivado por defecto; mientras estÃ© apagado, la pantalla muestra solo participaciÃ³n.</span>
+                </span>
+              </label>
             </div>
             
             <div class="flex flex-wrap items-center gap-3">
@@ -110,7 +125,7 @@ import autoTable from 'jspdf-autotable';
 
                 <div class="mb-4">
                   <label class="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wider">Enunciado de la Pregunta</label>
-                  <textarea [(ngModel)]="newQuestionEnunciado" name="enunciado" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors duration-200" placeholder="Ej: ¿Aprueba usted el presupuesto 2024?" rows="2"></textarea>
+                  <textarea [(ngModel)]="newQuestionEnunciado" name="enunciado" maxlength="5000" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors duration-200" placeholder="Ej: ¿Aprueba usted el presupuesto 2024?" rows="2"></textarea>
                 </div>
 
                 <div class="mb-6">
@@ -118,14 +133,14 @@ import autoTable from 'jspdf-autotable';
                   <div class="space-y-2">
                     <div *ngFor="let opt of newQuestionOptions(); let i = index; trackBy: trackByIndex" class="flex items-center gap-2 group">
                       <span class="material-symbols-outlined text-gray-400 text-sm cursor-grab">drag_indicator</span>
-                      <input [ngModel]="newQuestionOptions()[i]" (ngModelChange)="updateOption(i, $event)" name="opt{{i}}" class="flex-grow bg-white border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all" placeholder="Texto de la opción" type="text" />
+                      <input [ngModel]="newQuestionOptions()[i]" (ngModelChange)="updateOption(i, $event)" name="opt{{i}}" maxlength="500" class="flex-grow bg-white border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all" placeholder="Texto de la opción" type="text" />
                       <button (click)="removeOption(i)" class="text-gray-400 hover:text-red-500 transition-colors p-1" type="button" *ngIf="newQuestionOptions().length > 2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                       </button>
                     </div>
                   </div>
                   
-                  <button (click)="addOption()" class="mt-3 text-xs font-medium text-primary hover:text-blue-700 transition-colors flex items-center gap-1" type="button">
+                  <button (click)="addOption()" [disabled]="newQuestionOptions().length >= 20 || isSavingQuestion()" class="mt-3 text-xs font-medium text-primary hover:text-blue-700 transition-colors flex items-center gap-1 disabled:opacity-50" type="button">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                     Añadir otra opción
                   </button>
@@ -235,12 +250,12 @@ import autoTable from 'jspdf-autotable';
                 </button>
                 <button (click)="loadTokensList()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100/80 hover:bg-gray-200 rounded-lg transition-colors border border-gray-200">
                   <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
-                  Ver Lista Completa de Tokens
+                  Ver códigos de esta sesión
                 </button>
                 <hr class="my-2 border-gray-100" *ngIf="tokensCount() > 0 && assembly()?.estado !== 'cerrada'"/>
                 <button *ngIf="tokensCount() > 0 && assembly()?.estado !== 'cerrada'" (click)="deleteAllTokens()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors border border-red-100">
                   <svg class="w-4 h-4 mr-2 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                  Eliminar Todos los Tokens
+                  Revocar códigos sin usar
                 </button>
               </div>
               
@@ -277,12 +292,12 @@ import autoTable from 'jspdf-autotable';
             </h3>
             
             <div *ngIf="tokenModal.mode() === 'generate'">
-              <p class="text-sm text-gray-600 mb-4">¿Cuántos tokens de acceso únicos deseas generar automáticamente?</p>
+              <p class="text-sm text-gray-600 mb-4">¿Cuántos códigos de acceso únicos deseas generar automáticamente?</p>
               <input type="number" [(ngModel)]="tokenAmount" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-6 text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none" placeholder="Ej: 50" min="1" max="1000">
             </div>
 
             <div *ngIf="tokenModal.mode() === 'import'">
-              <p class="text-sm text-gray-600 mb-2">Pega tu lista de tokens (uno por línea). También puedes copiar y pegar desde una columna de Excel.</p>
+              <p class="text-sm text-gray-600 mb-2">Pega códigos de 20 a 32 letras o números (uno por línea). Usa códigos aleatorios criptográficos.</p>
               <textarea [(ngModel)]="tokenImportText" rows="6" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-4 font-mono text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none resize-none" placeholder="TOKEN1&#10;TOKEN2&#10;TOKEN3"></textarea>
             </div>
 
@@ -326,13 +341,17 @@ export class AssemblyDetailComponent implements OnInit {
   private supabase = inject(SupabaseService).client;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  public realtime = inject(RealtimeService);
   private auth = inject(AuthService);
+  private data = inject(DataService);
 
   assemblyId = '';
   assembly = signal<any>(null);
   questions = signal<any[]>([]);
   tokensCount = signal<number>(0);
+  tallySnapshot = signal<TallySnapshot | null>(null);
+  tallyLoading = signal(false);
+  tallyError = signal('');
+  isUpdatingLiveResults = signal(false);
 
   ngOnInit() {
     this.assemblyId = this.route.snapshot.paramMap.get('id') || '';
@@ -340,7 +359,7 @@ export class AssemblyDetailComponent implements OnInit {
       this.loadAssemblyDetails();
       this.loadQuestions();
       this.countTokens();
-      this.realtime.subscribeToAssembly(this.assemblyId, undefined, true);
+      this.refreshTallySnapshot();
     }
   }
 
@@ -350,7 +369,6 @@ export class AssemblyDetailComponent implements OnInit {
 
   async logout() {
     await this.auth.signOut();
-    this.router.navigate(['/login']);
   }
 
   async loadAssemblyDetails() {
@@ -372,11 +390,39 @@ export class AssemblyDetailComponent implements OnInit {
   }
 
   async countTokens() {
-    const { count } = await this.supabase
-      .from('tokens')
-      .select('*', { count: 'exact', head: true })
-      .eq('assembly_id', this.assemblyId);
-    this.tokensCount.set(count || 0);
+    try {
+      this.tokensCount.set(await this.data.countVotingCredentials(this.assemblyId));
+    } catch {
+      this.tokensCount.set(0);
+    }
+  }
+
+  async refreshTallySnapshot() {
+    if (this.tallyLoading()) return;
+    this.tallyLoading.set(true);
+    this.tallyError.set('');
+    try {
+      this.tallySnapshot.set(await this.data.getAssemblySnapshot(this.assemblyId));
+    } catch {
+      this.tallyError.set('No se pudo actualizar el resumen. Se conserva el último dato recibido.');
+    } finally {
+      this.tallyLoading.set(false);
+    }
+  }
+
+  async toggleLiveResults(event: Event): Promise<void> {
+    const checkbox = event.target as HTMLInputElement;
+    const previous = this.tallySnapshot()?.show_results_while_open ?? false;
+    this.isUpdatingLiveResults.set(true);
+    try {
+      await this.data.setLiveResults(this.assemblyId, checkbox.checked);
+      await this.refreshTallySnapshot();
+    } catch {
+      checkbox.checked = previous;
+      this.modal.showAlert('No se guardÃ³ el ajuste', 'No se pudo actualizar la visibilidad. El servidor conserva el ajuste anterior.');
+    } finally {
+      this.isUpdatingLiveResults.set(false);
+    }
   }
 
   isCreatingQuestion = signal<boolean>(false);
@@ -411,6 +457,7 @@ export class AssemblyDetailComponent implements OnInit {
 
   addOption() {
     const opts = [...this.newQuestionOptions()];
+    if (opts.length >= 20 || this.isSavingQuestion()) return;
     opts.push('');
     this.newQuestionOptions.set(opts);
   }
@@ -474,198 +521,100 @@ export class AssemblyDetailComponent implements OnInit {
   };
   skeletonItems = [1, 2];
 
+
   async saveNewQuestion() {
     if (!this.newQuestionEnunciado.trim()) {
-      this.modal.showAlert('Datos incompletos', 'Debes escribir el enunciado de la pregunta');
+      this.modal.showAlert('Datos incompletos', 'Debes escribir el enunciado de la pregunta.');
       return;
     }
-    
-    const validOptions = this.newQuestionOptions().map(o => o.trim()).filter(o => o);
-    if (validOptions.length < 2) {
-      this.modal.showAlert('Datos incompletos', 'Debes proveer al menos 2 opciones válidas');
+    const validOptions = this.newQuestionOptions().map((value) => value.trim()).filter(Boolean);
+    if (validOptions.length < 2 || validOptions.length > 20 || validOptions.some((option) => option.length > 500)) {
+      this.modal.showAlert('Datos incompletos', 'Usa entre 2 y 20 opciones válidas, con un máximo de 500 caracteres por opción.');
       return;
     }
-
     this.isSavingQuestion.set(true);
-
     try {
-      if (this.editingQuestionId()) {
-        // UPDATE Existing Question
-        const { error: qError } = await this.supabase
-          .from('survey_questions')
-          .update({ enunciado: this.newQuestionEnunciado.trim() })
-          .eq('id', this.editingQuestionId());
-        if (qError) throw qError;
-
-        await this.supabase.from('survey_options').delete().eq('question_id', this.editingQuestionId());
-        
-        const optionsToInsert = validOptions.map(opt => ({
-          question_id: this.editingQuestionId(),
-          texto_opcion: opt
-        }));
-        const { error: optError } = await this.supabase.from('survey_options').insert(optionsToInsert);
-        if (optError) throw optError;
-      } else {
-        // INSERT New Question
-        const { data: qData, error: qError } = await this.supabase
-          .from('survey_questions')
-          .insert([{ 
-            assembly_id: this.assemblyId, 
-            enunciado: this.newQuestionEnunciado.trim(), 
-            orden: this.questions().length + 1 
-          }])
-          .select()
-          .single();
-        if (qError) throw qError;
-
-        const optionsToInsert = validOptions.map(opt => ({
-          question_id: qData.id,
-          texto_opcion: opt
-        }));
-        
-        const { error: optError } = await this.supabase
-          .from('survey_options')
-          .insert(optionsToInsert);
-        if (optError) throw optError;
-      }
-
-      this.loadQuestions();
+      await this.data.saveQuestion(this.assemblyId, this.editingQuestionId(), this.newQuestionEnunciado.trim(), validOptions);
+      await Promise.all([this.loadQuestions(), this.refreshTallySnapshot()]);
       this.cancelCreateQuestion();
-
-    } catch(e: any) {
-      console.error('Error detallado:', e);
-      let errorMsg = e?.message || JSON.stringify(e);
-      if (errorMsg.includes('survey_options')) {
-        errorMsg = 'No tienes permisos para guardar las opciones (revisa RLS en survey_options).';
-      } else if (errorMsg.includes('JSON')) {
-        errorMsg = 'Error desconocido. Revisa la consola.';
-      }
-      this.modal.showAlert('Error', 'Detalle del error: ' + errorMsg);
+    } catch {
+      this.modal.showAlert('Error', 'No se pudo guardar la pregunta y sus opciones. No se guardó parcialmente.');
     } finally {
       this.isSavingQuestion.set(false);
     }
   }
 
+
   activateQuestion(questionId: string) {
     this.modal.showConfirm(
-      'Activar Votación', 
-      'Esto activará la pregunta para todos los asistentes. ¿Deseas continuar?', 
-      'Sí, Activar', 
-      false, 
+      'Activar votación',
+      'Esto cerrará la pregunta activa y abrirá esta pregunta para los asistentes. ¿Deseas continuar?',
+      'Sí, activar',
+      false,
       async () => {
         try {
-          const { error: err1 } = await this.supabase
-            .from('survey_questions')
-            .update({ estado: 'cerrada' })
-            .eq('assembly_id', this.assemblyId)
-            .eq('estado', 'activa');
-          
-          if (err1) throw err1;
-
-          const { data, error: err2 } = await this.supabase
-            .from('survey_questions')
-            .update({ estado: 'activa' })
-            .eq('id', questionId)
-            .select();
-
-          if (err2) throw err2;
-          if (!data || data.length === 0) {
-            throw new Error('La base de datos rechazó la activación (verifica los permisos RLS).');
-          }
-
-          this.loadQuestions();
-        } catch(e: any) {
-          console.error(e);
-          this.modal.showAlert('Error', e?.message || 'No se pudo activar la pregunta.');
+          await this.data.activateQuestion(this.assemblyId, questionId);
+          await Promise.all([this.loadQuestions(), this.refreshTallySnapshot()]);
+        } catch {
+          this.modal.showAlert('Error', 'No se pudo activar la pregunta. Actualiza el panel y vuelve a intentarlo.');
         }
-      }
+      },
     );
   }
-
 
 
   closeQuestion(questionId: string) {
     this.modal.showConfirm(
-      'Cerrar Votación', 
-      'Esto cerrará la votación de forma definitiva y nadie más podrá votar en esta pregunta. ¿Deseas continuar?', 
-      'Cerrar Votación', 
-      true, 
-      async () => {
-        try {
-          const { data, error } = await this.supabase
-            .from('survey_questions')
-            .update({ estado: 'cerrada' })
-            .eq('id', questionId)
-            .select();
-            
-          if (error) throw error;
-          if (!data || data.length === 0) {
-            throw new Error('La base de datos rechazó el cambio (verifica los permisos RLS).');
-          }
-          
-          this.loadQuestions();
-        } catch(e: any) {
-          console.error(e);
-          this.modal.showAlert('Error', e?.message || 'No se pudo cerrar la pregunta.');
-        }
-      }
-    );
-  }
-
-  closeAssembly() {
-    this.modal.showConfirm(
-      'Finalizar Asamblea',
-      '¿Estás seguro de que deseas finalizar la asamblea? No se podrán abrir más preguntas ni podrán ingresar nuevos asistentes.',
-      'Sí, Finalizar',
+      'Cerrar votación',
+      'El cierre se coordina con los envíos pendientes. Los votos confirmados antes del cierre se conservan.',
+      'Cerrar votación',
       true,
       async () => {
         try {
-          const { error } = await this.supabase
-            .from('assemblies')
-            .update({ estado: 'cerrada' })
-            .eq('id', this.assemblyId);
-            
-          if (error) throw error;
-          this.loadAssemblyDetails();
-          this.modal.showAlert('Éxito', 'La asamblea ha sido finalizada.');
-        } catch(e: any) {
-          console.error(e);
-          this.modal.showAlert('Error', e?.message || 'No se pudo finalizar la asamblea.');
+          await this.data.closeQuestion(questionId);
+          await Promise.all([this.loadQuestions(), this.refreshTallySnapshot()]);
+        } catch {
+          this.modal.showAlert('Error', 'No se pudo cerrar la pregunta. Actualiza el panel y vuelve a intentarlo.');
         }
-      }
+      },
     );
   }
 
-  deleteQuestion(questionId: string) {
+
+  closeAssembly() {
     this.modal.showConfirm(
-      'Eliminar Pregunta', 
-      '¿Estás seguro de que deseas eliminar esta pregunta? Esta acción no se puede deshacer y eliminará las opciones y votos asociados.', 
-      'Sí, Eliminar', 
-      true, 
+      'Finalizar asamblea',
+      'No se abrirán nuevas preguntas ni se aceptarán nuevos votos. Los registros existentes se conservan.',
+      'Finalizar asamblea',
+      true,
       async () => {
         try {
-          // 1. Borramos las respuestas/votos primero para evitar errores de Foreign Key (Constraint)
-          await this.supabase.from('responses').delete().eq('question_id', questionId);
-          await this.supabase.from('votes').delete().eq('question_id', questionId);
-          
-          // 2. Borramos las opciones
-          await this.supabase.from('survey_options').delete().eq('question_id', questionId);
-          
-          // 3. Finalmente borramos la pregunta
-          const { error } = await this.supabase
-            .from('survey_questions')
-            .delete()
-            .eq('id', questionId);
-            
-          if (error) throw error;
-          
-          this.loadQuestions();
-          this.modal.showAlert('Éxito', 'La pregunta fue eliminada correctamente.');
-        } catch(e: any) {
-          console.error(e);
-          this.modal.showAlert('Error', e?.message || 'No se pudo eliminar la pregunta.');
+          await this.data.closeAssembly(this.assemblyId);
+          await Promise.all([this.loadAssemblyDetails(), this.loadQuestions(), this.refreshTallySnapshot()]);
+          this.modal.showAlert('Éxito', 'La asamblea ha sido finalizada.');
+        } catch {
+          this.modal.showAlert('Error', 'No se pudo finalizar la asamblea. Actualiza el panel y vuelve a intentarlo.');
         }
-      }
+      },
+    );
+  }
+
+
+  deleteQuestion(questionId: string) {
+    this.modal.showConfirm(
+      'Eliminar pregunta',
+      'Solo se pueden eliminar preguntas que todavía no tengan votos. Los votos registrados nunca se borran desde esta acción.',
+      'Eliminar pregunta',
+      true,
+      async () => {
+        try {
+          await this.data.deleteQuestion(questionId);
+          await Promise.all([this.loadQuestions(), this.refreshTallySnapshot()]);
+          this.modal.showAlert('Éxito', 'La pregunta vacía fue eliminada.');
+        } catch {
+          this.modal.showAlert('No se puede eliminar', 'La pregunta conserva votos o no se pudo verificar el estado. Los registros se mantienen.');
+        }
+      },
     );
   }
 
@@ -675,54 +624,23 @@ export class AssemblyDetailComponent implements OnInit {
     this.tokenModal.isVisible.set(true);
   }
 
+
   async importTokensConfirm() {
-    if (!this.tokenImportText.trim()) {
-      this.modal.showAlert('Error', 'Por favor, ingresa al menos un token.');
+    const importedCodes = [...new Set(this.tokenImportText.split(/\r?\n/).map((value) => value.trim().toUpperCase()).filter(Boolean))];
+    if (importedCodes.length === 0 || importedCodes.length > 1000 || importedCodes.some((code) => !/^[A-Z0-9]{20,32}$/.test(code))) {
+      this.modal.showAlert('Códigos no válidos', 'Usa entre 1 y 1000 códigos únicos, de 20 a 32 letras o números cada uno.');
       return;
     }
-
     try {
-      const rawLines = this.tokenImportText.split('\n');
-      const importedTokens = [...new Set(rawLines.map(t => t.trim().toUpperCase()).filter(t => t.length > 0))];
-
-      if (importedTokens.length === 0) {
-        this.modal.showAlert('Error', 'No se encontraron tokens válidos para importar.');
+      const acceptedCodes = await this.data.importVotingCodes(this.assemblyId, importedCodes);
+      if (acceptedCodes.length === 0) {
+        this.modal.showAlert('Aviso', 'Los códigos ya estaban registrados. No se hicieron cambios.');
         return;
       }
-
-      const generatedCodes = new Set<string>();
-      
-      const { data: existingTokens } = await this.supabase
-        .from('tokens')
-        .select('access_code')
-        .eq('assembly_id', this.assemblyId);
-        
-      if (existingTokens) {
-        existingTokens.forEach(t => generatedCodes.add(t.access_code));
-      }
-
-      const newTokens = importedTokens
-        .filter(code => !generatedCodes.has(code))
-        .map(code => ({
-          assembly_id: this.assemblyId,
-          access_code: code
-        }));
-
-      if (newTokens.length === 0) {
-        this.modal.showAlert('Aviso', 'Todos los tokens ingresados ya existían en la asamblea.');
-        this.tokenModal.close();
-        return;
-      }
-
-      const { error } = await this.supabase.from('tokens').insert(newTokens);
-      if (error) throw error;
-      
-      this.countTokens();
-      this.tokenModal.close();
-      this.modal.showAlert('Éxito', `Se importaron ${newTokens.length} tokens correctamente.`);
-    } catch(e: any) {
-      console.error(e);
-      this.modal.showAlert('Error', 'Hubo un error importando tokens: ' + (e.message || 'Error desconocido.'));
+      await this.countTokens();
+      this.showIssuedCodes(acceptedCodes);
+    } catch {
+      this.modal.showAlert('Error', 'No se pudieron importar los códigos. No vuelvas a generarlos sin comprobar el contador.');
     }
   }
 
@@ -732,86 +650,50 @@ export class AssemblyDetailComponent implements OnInit {
     this.tokenModal.isVisible.set(true);
   }
 
+
   async generateTokensConfirm() {
-    const qty = this.tokenAmount;
-    if (!qty || isNaN(qty) || qty <= 0 || qty > 1000) {
-      this.modal.showAlert('Cantidad Inválida', 'Ingresa un número válido entre 1 y 1000');
+    const quantity = Number(this.tokenAmount);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
+      this.modal.showAlert('Cantidad no válida', 'Ingresa un número entre 1 y 1000.');
       return;
     }
-
     try {
-      const newTokens = [];
-      const generatedCodes = new Set<string>();
-      
-      // Obtenemos los tokens que ya existen para no duplicarlos
-      const { data: existingTokens } = await this.supabase
-        .from('tokens')
-        .select('access_code')
-        .eq('assembly_id', this.assemblyId);
-        
-      if (existingTokens) {
-        existingTokens.forEach(t => generatedCodes.add(t.access_code));
-      }
-
-      // Generar códigos de 3 caracteres (números y letras)
-      while (newTokens.length < qty) {
-        // Cortamos a 3 caracteres
-        const code = Math.random().toString(36).substring(2, 5).toUpperCase();
-        if (!generatedCodes.has(code)) {
-          generatedCodes.add(code);
-          newTokens.push({
-            assembly_id: this.assemblyId,
-            access_code: code
-          });
-        }
-      }
-
-      const { error } = await this.supabase.from('tokens').insert(newTokens);
-      if (error) throw error;
-      
-      this.countTokens();
-      this.tokenModal.close();
-      this.modal.showAlert('Éxito', `Se generaron ${qty} tokens correctamente.`);
-    } catch(e: any) {
-      console.error(e);
-      this.modal.showAlert('Error', 'Hubo un error generando tokens: ' + (e.message || 'Error desconocido.'));
+      const issuedCodes = await this.data.issueVotingCodes(this.assemblyId, quantity);
+      await this.countTokens();
+      this.showIssuedCodes(issuedCodes);
+    } catch {
+      this.modal.showAlert('Error', 'No se pudieron generar los códigos. Comprueba el contador antes de volver a intentarlo.');
     }
   }
+
+  private showIssuedCodes(codes: string[]) {
+    this.tokensArray.set(codes);
+    this.tokenList.set(codes.join('\n'));
+    this.tokenModal.mode.set('view');
+    this.tokenModal.isVisible.set(true);
+  }
+
 
   async loadTokensList() {
-    const { data } = await this.supabase
-      .from('tokens')
-      .select('access_code')
-      .eq('assembly_id', this.assemblyId);
-      
-    if (data) {
-      const arr = data.map(t => t.access_code);
-      this.tokensArray.set(arr);
-      this.tokenList.set(arr.join('\n'));
-      this.tokenModal.mode.set('view');
-      this.tokenModal.isVisible.set(true);
+    if (this.tokensArray().length === 0) {
+      this.modal.showAlert('Códigos protegidos', 'Los códigos solo se muestran una vez al generarlos o importarlos. No se pueden recuperar de la base de datos.');
+      return;
     }
+    this.tokenList.set(this.tokensArray().join('\n'));
+    this.tokenModal.mode.set('view');
+    this.tokenModal.isVisible.set(true);
   }
+
 
   async exportTokensExcel() {
-    try {
-      const XLSX = await import('xlsx');
-      const workbook = XLSX.utils.book_new();
-      
-      const tokensData = this.tokensArray().map(t => ({ 'Token de Acceso': t }));
-      
-      const wsTokens = XLSX.utils.json_to_sheet(tokensData.length ? tokensData : [{ Info: 'No hay tokens' }]);
-      XLSX.utils.book_append_sheet(workbook, wsTokens, 'Tokens Generados');
-      
-      const fileName = `Tokens_${this.assembly()?.name?.replace(/[^a-z0-9]/gi, '_') || 'Asamblea'}.xlsx`;
-      XLSX.writeFile(workbook, fileName);
-    } catch(e) {
-      console.error(e);
-      this.modal.showAlert('Error', 'No se pudo generar el Excel de tokens.');
+    if (this.tokensArray().length === 0) {
+      this.modal.showAlert('Sin códigos', 'No hay códigos nuevos en esta sesión para exportar.');
+      return;
     }
+    const { downloadCsvFile } = await import('../../core/utils/csv');
+    const safeName = this.assembly()?.name || 'Asamblea';
+    downloadCsvFile('Codigos_' + safeName + '.csv', ['Código de acceso'], this.tokensArray().map((code) => [code]));
   }
-  
-
 
   async copyTokens() {
     try {
@@ -822,268 +704,141 @@ export class AssemblyDetailComponent implements OnInit {
     }
   }
 
+
   deleteAllTokens() {
     this.modal.showConfirm(
-      'Eliminar Todos los Tokens',
-      '¿Estás seguro de que deseas eliminar TODOS los tokens generados para esta asamblea? Los usuarios que no hayan votado ya no podrán ingresar, y los votos registrados serán eliminados.',
-      'Eliminar Tokens',
+      'Revocar códigos sin usar',
+      'Se revocarán únicamente códigos que aún no hayan sido utilizados. Los derechos consumidos y los votos existentes se conservan.',
+      'Revocar sin usar',
       true,
       async () => {
         try {
-          // 1. Borrar todas las respuestas de esta asamblea para evitar conflictos de llave foránea
-          // Primero por las preguntas
-          const { data: questions } = await this.supabase.from('survey_questions').select('id').eq('assembly_id', this.assemblyId);
-          const questionIds = questions?.map(q => q.id) || [];
-          if (questionIds.length > 0) {
-            await this.supabase.from('responses').delete().in('question_id', questionIds);
-            await this.supabase.from('votes').delete().in('question_id', questionIds);
-          }
-
-          // Luego por los tokens para estar 100% seguros
-          const { data: tokensData } = await this.supabase.from('tokens').select('id').eq('assembly_id', this.assemblyId);
-          const tokenIds = tokensData?.map(t => t.id) || [];
-          if (tokenIds.length > 0) {
-            const { error: rError } = await this.supabase.from('responses').delete().in('token_id', tokenIds);
-            if (rError) throw rError;
-            // Los votos son anónimos, no tienen token_id, no se borran por token.
-          }
-
-          // 2. Borrar los tokens
-          const { error } = await this.supabase
-            .from('tokens')
-            .delete()
-            .eq('assembly_id', this.assemblyId);
-            
-          if (error) throw error;
-          this.countTokens();
-          this.modal.showAlert('Éxito', 'Todos los tokens han sido eliminados.');
-        } catch (e) {
-          console.error(e);
-          this.modal.showAlert('Error', 'Hubo un error al eliminar los tokens. Verifica las dependencias.');
+          const revoked = await this.data.revokeUnusedVotingCodes(this.assemblyId);
+          await this.countTokens();
+          this.modal.showAlert('Códigos revocados', 'Se revocaron ' + revoked + ' códigos sin usar. Los votos no se modificaron.');
+        } catch {
+          this.modal.showAlert('Error', 'No se pudieron revocar los códigos sin usar. No se modificaron los votos.');
         }
-      }
+      },
     );
   }
 
+
   async exportDetailedExcel() {
     try {
-      this.modal.showAlert('Exportando', 'Generando reporte detallado...');
-      const XLSX = await import('xlsx');
-      const workbook = XLSX.utils.book_new();
-
-      // 1. Hoja de Detalles y Resultados de Preguntas
-      const questionsData: any[] = [];
-      for (const q of this.questions()) {
-        // Obtener votos para esta pregunta
-        const { data: votes } = await this.supabase
-          .from('votes')
-          .select('option_id')
-          .eq('question_id', q.id);
-          
-        const voteCounts = (votes || []).reduce((acc: any, v: any) => {
-          acc[v.option_id] = (acc[v.option_id] || 0) + 1;
-          return acc;
-        }, {});
-
-        const totalVotes = votes ? votes.length : 0;
-
-        q.survey_options?.forEach((opt: any) => {
-          const count = voteCounts[opt.id] || 0;
-          const percentage = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) + '%' : '0%';
-          
-          questionsData.push({
-            'ID Pregunta': q.orden,
-            'Enunciado': q.enunciado,
-            'Estado': q.estado,
-            'Opción': opt.texto_opcion,
-            'Votos': count,
-            'Porcentaje': percentage
-          });
-        });
-      }
-      
-      const wsQuestions = XLSX.utils.json_to_sheet(questionsData.length ? questionsData : [{ Info: 'No hay preguntas' }]);
-      XLSX.utils.book_append_sheet(workbook, wsQuestions, 'Resultados Votación');
-
-      // 2. Hoja de Tokens (Votantes)
-      const { data: tokens } = await this.supabase
-        .from('tokens')
-        .select('access_code, created_at')
-        .eq('assembly_id', this.assemblyId)
-        .order('created_at', { ascending: true });
-
-      const tokensData = (tokens || []).map(t => ({
-        'Token de Acceso': t.access_code,
-        'Fecha de Generación': new Date(t.created_at).toLocaleString()
-      }));
-
-      const wsTokens = XLSX.utils.json_to_sheet(tokensData.length ? tokensData : [{ Info: 'No hay tokens generados' }]);
-      XLSX.utils.book_append_sheet(workbook, wsTokens, 'Tokens Generados');
-
-      // Descargar
-      const fileName = `Reporte_${this.assembly()?.name?.replace(/[^a-z0-9]/gi, '_') || 'Asamblea'}.xlsx`;
-      XLSX.writeFile(workbook, fileName);
-      this.modal.close();
-    } catch (e: any) {
-      console.error(e);
-      this.modal.showAlert('Error', 'No se pudo generar el reporte Excel: ' + (e?.message || 'Error desconocido'));
+      const results = await this.data.getAssemblyResults(this.assemblyId);
+      const { downloadCsvFile } = await import('../../core/utils/csv');
+      const rows = results.flatMap((question) => question.options.map((option) => [
+        question.orden,
+        question.enunciado,
+        question.estado,
+        option.texto_opcion,
+        option.count,
+        option.percentage === null ? '' : option.percentage.toFixed(1) + '%',
+        question.total_votes,
+      ]));
+      downloadCsvFile(
+        'Reporte_' + (this.assembly()?.name || 'Asamblea') + '.csv',
+        ['Pregunta', 'Enunciado', 'Estado', 'Opción', 'Votos', 'Porcentaje', 'Total de votos'],
+        rows,
+      );
+    } catch {
+      this.modal.showAlert('Error', 'No se pudo generar el reporte agregado. No se incluyeron códigos ni votos individuales.');
     }
   }
 
+
   async exportFormalPDF() {
     try {
-      this.modal.showAlert('Exportando', 'Generando Acta en PDF...');
+      const results = await this.data.getAssemblyResults(this.assemblyId);
+      const byQuestion = new Map(results.map((question) => [question.id, question]));
       const doc = new jsPDF();
-      
       const assemblyName = this.assembly()?.name || 'Asamblea General';
       const dateNow = new Date();
       const dateStr = dateNow.toLocaleDateString();
       const timeStr = dateNow.toLocaleTimeString();
-      const totalTokens = this.tokensCount() || 0;
-      
-      // Función auxiliar para texto centrado
       const centerText = (text: string, y: number) => {
         const textWidth = doc.getStringUnitWidth(text) * doc.getFontSize() / doc.internal.scaleFactor;
-        const textOffset = (doc.internal.pageSize.width - textWidth) / 2;
-        doc.text(text, textOffset, y);
+        doc.text(text, (doc.internal.pageSize.width - textWidth) / 2, y);
       };
 
-      // 1. ENCABEZADO
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
-      centerText('ACTA DE RESULTADOS DE VOTACIÓN', 20);
-      
-      doc.setFontSize(12);
+      centerText('RESUMEN DE VOTACIÓN', 20);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Organización: ${assemblyName}`, 14, 35);
-      doc.text(`Lugar: Plataforma Digital (Sistema de Votación)`, 14, 42);
-      doc.text(`Fecha: ${dateStr}`, 14, 49);
-      doc.text(`Hora de emisión: ${timeStr}`, 14, 56);
-      
-      doc.line(14, 60, 196, 60);
+      doc.setFontSize(11);
+      doc.text('Asamblea: ' + assemblyName, 14, 35);
+      doc.text('Fecha de emisión: ' + dateStr + ' ' + timeStr, 14, 42);
+      doc.text('Códigos habilitados: ' + this.tokensCount(), 14, 49);
+      doc.text('Los conteos no aplican por sí solos reglas de cuórum o mayoría.', 14, 56);
+      doc.line(14, 61, 196, 61);
 
-      // 2. INFORMACIÓN GENERAL
-      doc.setFont('helvetica', 'bold');
-      doc.text('INFORMACIÓN GENERAL', 14, 70);
-      doc.setFont('helvetica', 'normal');
-      doc.text(`Total de personas habilitadas para votar: ${totalTokens}`, 14, 78);
-      doc.text(`Método de votación: Presencial mediante plataforma digital`, 14, 85);
-      
-      let startY = 100;
-      
-      for (const q of this.questions()) {
-        if (startY > 230) {
+      let startY = 72;
+      for (const question of this.questions()) {
+        if (startY > 235) {
           doc.addPage();
           startY = 20;
         }
+        const summary = byQuestion.get(question.id);
+        const totalVotes = summary?.total_votes ?? 0;
+        const optionCounts = new Map((summary?.options ?? []).map((option) => [option.id, option]));
 
-        const { data: votes } = await this.supabase
-          .from('votes')
-          .select('option_id')
-          .eq('question_id', q.id);
-          
-        const voteCounts = (votes || []).reduce((acc: any, v: any) => {
-          acc[v.option_id] = (acc[v.option_id] || 0) + 1;
-          return acc;
-        }, {});
-        
-        const totalVotes = votes ? votes.length : 0;
-        
-        // 3. PROPUESTA SOMETIDA A VOTACIÓN
         doc.setFont('helvetica', 'bold');
-        doc.text(`Pregunta #${q.orden}:`, 14, startY);
+        doc.text('Pregunta #' + question.orden + ' (' + question.estado + ')', 14, startY);
         doc.setFont('helvetica', 'normal');
-        
-        const splitTitle = doc.splitTextToSize(`"${q.enunciado}"`, 180);
-        doc.text(splitTitle, 14, startY + 7);
-        startY += (splitTitle.length * 7) + 8;
-        
-        doc.text(`Total de asistentes que votaron: ${totalVotes}`, 14, startY);
-        startY += 8;
+        const titleLines = doc.splitTextToSize(question.enunciado, 180);
+        doc.text(titleLines, 14, startY + 7);
+        startY += titleLines.length * 7 + 13;
+        doc.text('Votos registrados: ' + totalVotes, 14, startY);
+        startY += 7;
 
-        // Determinar Resultado Oficial
-        let maxVotes = -1;
-        let winners: any[] = [];
-        const tableBody = q.survey_options?.map((opt: any) => {
-          const count = voteCounts[opt.id] || 0;
-          const percentage = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) + '%' : '0%';
-          
-          if (count > maxVotes) {
-            maxVotes = count;
-            winners = [opt];
-          } else if (count === maxVotes) {
-            winners.push(opt);
-          }
-
-          return [opt.texto_opcion, count.toString(), percentage];
-        }) || [];
-
-        let resultadoOficial = "SIN VOTOS";
-        if (totalVotes > 0) {
-          if (winners.length > 1) {
-            resultadoOficial = "EMPATADA";
-          } else {
-            const winnerText = winners[0].texto_opcion.toUpperCase();
-            if (winnerText.includes('FAVOR') || winnerText.includes('SI')) {
-              resultadoOficial = "APROBADA";
-            } else if (winnerText.includes('CONTRA') || winnerText.includes('NO')) {
-              resultadoOficial = "RECHAZADA";
-            } else {
-              resultadoOficial = `MAYORÍA: ${winnerText}`;
-            }
-          }
-        }
-        
-        // 4. RESULTADOS DE LA VOTACIÓN (Tabla)
+        const rows = (question.survey_options ?? []).map((option: any) => {
+          const tally = optionCounts.get(option.id);
+          if (question.estado !== 'cerrada' || !tally) return [option.texto_opcion, 'Reservado hasta el cierre', ''];
+          const percent = totalVotes > 0 ? ((tally.count / totalVotes) * 100).toFixed(1) + '%' : '0%';
+          return [option.texto_opcion, String(tally.count), percent];
+        });
         autoTable(doc, {
-          startY: startY,
-          head: [['Opción', 'Cantidad de Votos', 'Porcentaje']],
-          body: tableBody,
+          startY,
+          head: [['Opción', 'Votos', 'Porcentaje']],
+          body: rows,
           theme: 'grid',
           headStyles: { fillColor: [50, 50, 50], textColor: [255, 255, 255], fontStyle: 'bold' },
-          styles: { fontSize: 10, cellPadding: 3 }
+          styles: { fontSize: 10, cellPadding: 3 },
         });
-        
-        startY = (doc as any).lastAutoTable.finalY + 10;
-        
-        // 5. RESULTADO OFICIAL
-        doc.setFillColor(240, 240, 240);
-        doc.rect(14, startY, 182, 10, 'F');
+        startY = (doc as any).lastAutoTable.finalY + 8;
+
+        let summaryLabel = 'Resultados por opción disponibles al cierre';
+        if (question.estado === 'cerrada') {
+          if (totalVotes === 0) {
+            summaryLabel = 'Sin votos registrados';
+          } else {
+            const maxCount = Math.max(...(summary?.options ?? []).map((option) => option.count));
+            const leaders = (summary?.options ?? []).filter((option) => option.count === maxCount);
+            summaryLabel = leaders.length > 1
+              ? 'Empate en el mayor conteo: ' + leaders.map((option) => option.texto_opcion).join(', ')
+              : 'Mayor conteo: ' + (leaders[0]?.texto_opcion ?? 'Sin opción');
+          }
+        }
         doc.setFont('helvetica', 'bold');
-        doc.text(`Resultado Oficial: ${resultadoOficial}`, 18, startY + 7);
-        
-        startY += 25;
+        doc.text(summaryLabel, 14, startY);
+        doc.setFont('helvetica', 'normal');
+        startY += 18;
       }
-      
-      if (startY > 240) {
+
+      if (startY > 245) {
         doc.addPage();
         startY = 20;
       }
-
-      // 6. CERTIFICACIÓN DE RESULTADOS
-      doc.setFont('helvetica', 'bold');
-      doc.text('CERTIFICACIÓN DE RESULTADOS', 14, startY);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      const certText = "Se certifica que los resultados consignados en el presente documento corresponden a los registros obtenidos a través de la plataforma digital de votación utilizada durante la sesión presencial, reflejando fielmente la voluntad expresada por los participantes habilitados para votar.";
-      const splitCert = doc.splitTextToSize(certText, 180);
-      doc.text(splitCert, 14, startY + 7);
-      
-      startY += (splitCert.length * 6) + 15;
-
-      // 7. INFORMACIÓN DE GENERACIÓN
       doc.setFontSize(9);
-      doc.setTextColor(100);
-      const uuidStr = crypto.randomUUID ? crypto.randomUUID().split('-')[0].toUpperCase() : Math.random().toString(36).substring(2, 8).toUpperCase();
-      doc.text(`Código único del acta: ACTA-${uuidStr}-${dateNow.getTime().toString().slice(-6)}`, 14, startY);
-      doc.text(`Fecha y hora de generación: ${dateStr} ${timeStr}`, 14, startY + 5);
-      doc.text(`Estado: Emitida automáticamente por el Sistema de Votación`, 14, startY + 10);
-      
-      doc.save(`Acta_Resultados_${assemblyName.replace(/[^a-z0-9]/gi, '_')}.pdf`);
+      doc.text('Resumen agregado de registros. La decisión oficial debe aplicar las reglas aprobadas para esta asamblea.', 14, startY);
+      doc.text('Identificador del documento: ACTA-' + crypto.randomUUID().slice(0, 8).toUpperCase(), 14, startY + 7);
+      doc.save('Resumen_' + assemblyName.replace(/[^a-z0-9]/gi, '_') + '.pdf');
       this.modal.close();
-    } catch (e: any) {
-      console.error(e);
-      this.modal.showAlert('Error', 'No se pudo generar el PDF: ' + (e?.message || 'Error desconocido'));
+    } catch {
+      this.modal.showAlert('Error', 'No se pudo generar el resumen desde los datos agregados.');
     }
   }
+
+
 }

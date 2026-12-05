@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -72,11 +72,18 @@ import { AuthService } from '../../core/services/auth.service';
 export class LoginComponent {
   private auth = inject(AuthService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
 
   email = '';
   password = '';
   isLoading = signal(false);
   errorMsg = signal('');
+
+  constructor() {
+    if (this.route.snapshot.queryParamMap.has('unauthorized')) {
+      this.errorMsg.set('Esta cuenta no tiene permiso para administrar asambleas.');
+    }
+  }
 
   async login() {
     if (!this.email || !this.password) return;
@@ -86,7 +93,17 @@ export class LoginComponent {
 
     try {
       await this.auth.signInAdmin(this.email, this.password);
-      this.router.navigate(['/admin/dashboard']);
+      if (!await this.auth.isAuthorizedAdministrator()) {
+        await this.auth.signOut();
+        this.errorMsg.set('Esta cuenta no tiene permiso para administrar asambleas.');
+        return;
+      }
+
+      const requestedPath = this.route.snapshot.queryParamMap.get('returnUrl');
+      const returnUrl = requestedPath?.startsWith('/') && !requestedPath.startsWith('//')
+        ? requestedPath
+        : '/admin/dashboard';
+      await this.router.navigateByUrl(returnUrl);
     } catch (e: any) {
       this.errorMsg.set(e.message || 'Error al iniciar sesión');
     } finally {

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1240" viewBox="0 0 1800 1240" role="img" aria-labelledby="title desc">
+  <title id="title">AsambleaApp: arquitectura anterior y flujo preparado</title>
+  <desc id="desc">Comparación entre el flujo encontrado en el repositorio y los cambios locales preparados. La migración SQL sigue pendiente de revisión y aplicación en una base aislada.</desc>
+  <defs>
+    <linearGradient id="header" x1="0" x2="1"><stop stop-color="#123b72"/><stop offset="1" stop-color="#176b87"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#193754" flood-opacity=".12"/></filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#69829a"/></marker>
+    <marker id="blueArrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2872b8"/></marker>
+    <style>
+      text{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#17324f}
+      .title{font-size:34px;font-weight:750;fill:#fff}.subtitle{font-size:16px;fill:#d9e9f7}
+      .panel{fill:#fff;stroke:#dbe5ef;stroke-width:1.5;rx:20;filter:url(#shadow)}
+      .old{fill:#fff7e9;stroke:#edd7ac;stroke-width:1.2;rx:14}.new{fill:#eaf8f5;stroke:#c9e8dd;stroke-width:1.2;rx:14}
+      .blue{fill:#edf5ff;stroke:#c8def4;stroke-width:1.2;rx:14}.dark{fill:#f2f4f7;stroke:#d9e0e8;stroke-width:1.2;rx:14}
+      .heading{font-size:22px;font-weight:750}.label{font-size:16px;font-weight:700}.body{font-size:14px;fill:#405a73}.small{font-size:12px;fill:#5e7489}
+      .pill{font-size:11px;font-weight:750;letter-spacing:.5px}.line{fill:none;stroke:#69829a;stroke-width:2;marker-end:url(#arrow)}
+      .blueLine{fill:none;stroke:#2872b8;stroke-width:2.4;marker-end:url(#blueArrow)}.dash{stroke-dasharray:7 6}
+    </style>
+  </defs>
+  <rect width="1800" height="1240" fill="#edf3fa"/>
+  <rect x="34" y="26" width="1732" height="112" rx="22" fill="url(#header)"/>
+  <circle cx="83" cy="82" r="25" fill="#fff" opacity=".16"/>
+  <path d="M83 68v28M69 82h28" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <text x="126" y="76" class="title">AsambleaApp · flujo antes y cambios preparados</text>
+  <text x="126" y="106" class="subtitle">Estado: código local modificado; migración Supabase sin aplicar; no desplegado.</text>
+  <rect x="1460" y="55" width="270" height="44" rx="22" fill="#fff" opacity=".16"/>
+  <text x="1595" y="82" text-anchor="middle" class="pill" fill="#fff">REVISIÓN 05 DIC 2026</text>
+
+  <rect x="34" y="160" width="844" height="914" class="panel"/>
+  <rect x="898" y="160" width="868" height="914" class="panel"/>
+  <rect x="58" y="184" width="180" height="28" rx="14" fill="#9a5b12"/>
+  <text x="148" y="203" text-anchor="middle" class="pill" fill="#fff">REPOSITORIO ANTES</text>
+  <text x="58" y="246" class="heading">Cliente conectado en tiempo real</text>
+  <text x="922" y="203" class="pill" fill="#16705e">CAMBIOS LOCALES PREPARADOS</text>
+  <text x="922" y="246" class="heading">Escritura HTTPS; resumen agregado</text>
+
+  <!-- Previous architecture -->
+  <rect x="58" y="274" width="240" height="128" class="old"/>
+  <text x="78" y="304" class="label">Participantes</text>
+  <text x="78" y="329" class="body">QR → /attendee</text>
+  <text x="78" y="352" class="body">Código corto; voto por RPC</text>
+  <text x="78" y="375" class="body">Comprobación por RPC/fallback</text>
+
+  <rect x="344" y="274" width="264" height="128" class="old"/>
+  <text x="364" y="304" class="label">Angular en Vercel</text>
+  <text x="364" y="329" class="body">Supabase JS en navegador</text>
+  <text x="364" y="352" class="body">Sesión anónima para asistentes</text>
+  <text x="364" y="375" class="body">Estado en Realtime</text>
+
+  <rect x="654" y="274" width="196" height="128" class="old"/>
+  <text x="674" y="304" class="label">Pantalla</text>
+  <text x="674" y="329" class="body">Suscripción Realtime</text>
+  <text x="674" y="352" class="body">Señales por voto</text>
+  <text x="674" y="375" class="body">Actualiza navegador</text>
+
+  <path d="M298 338H335" class="line"/><path d="M608 338H645" class="line"/>
+  <rect x="58" y="432" width="792" height="174" class="dark"/>
+  <text x="80" y="465" class="label">Supabase PostgreSQL (según el cliente; esquema remoto no incluido)</text>
+  <text x="80" y="493" class="body">• Tablas referenciadas: assemblies, tokens, survey_questions, survey_options, votes y responses.</text>
+  <text x="80" y="518" class="body">• RPC legado: cast_anonymous_vote(token_id, question_id, option_id).</text>
+  <text x="80" y="543" class="body">• La app consultaba tokens/votes/responses por Realtime; políticas y funciones remotas no están en el repositorio.</text>
+  <text x="80" y="574" class="small">No fue posible confirmar RLS, permisos reales, región, cuotas usadas ni el plan de la cuenta.</text>
+  <path d="M476 402V421" class="line"/><path d="M752 402V421" class="line"/>
+
+  <rect x="58" y="630" width="792" height="172" class="old"/>
+  <text x="80" y="663" class="label">Riesgos observados en el código anterior</text>
+  <text x="80" y="691" class="body">• Realtime para muchos móviles: 500 conexiones superan el límite Free publicado de 200.</text>
+  <text x="80" y="716" class="body">• Generación con Math.random y códigos cortos; flujo cliente dependiente de RPC legado.</text>
+  <text x="80" y="741" class="body">• Exportación consultaba papeletas/códigos; algunas acciones podían borrar registros de votos.</text>
+  <text x="80" y="772" class="small">La app original no contiene migraciones, definición RLS, políticas ni credenciales remotas.</text>
+
+  <rect x="58" y="826" width="792" height="208" class="blue"/>
+  <text x="80" y="859" class="label">Conservado</text>
+  <text x="80" y="887" class="body">Angular SPA, rutas existentes, diseño/colores, QR estable, panel, exportaciones y Supabase.</text>
+  <text x="80" y="919" class="label">Requiere validación de cuenta</text>
+  <text x="80" y="947" class="body">Vercel Hobby es solo personal/no comercial; confirmar que el uso institucional encaja.</text>
+  <text x="80" y="975" class="body">Si no, Cloudflare Pages puede alojar estáticos y mantener Supabase; sin cambio DNS aquí.</text>
+  <text x="80" y="1010" class="small">Hobby puede suspender proyectos; no se conoce el uso compartido ni la cuota restante.</text>
+
+  <!-- Prepared architecture -->
+  <rect x="922" y="274" width="240" height="128" class="blue"/>
+  <text x="942" y="304" class="label">Participante móvil</text>
+  <text x="942" y="329" class="body">QR → HTTPS /attendee</text>
+  <text x="942" y="352" class="body">Contexto al entrar/actualizar</text>
+  <text x="942" y="375" class="body">Código solo en memoria</text>
+
+  <rect x="1208" y="274" width="272" height="128" class="new"/>
+  <text x="1228" y="304" class="label">RPC de voto (HTTPS)</text>
+  <text x="1228" y="329" class="body">submit_secret_ballot</text>
+  <text x="1228" y="352" class="body">UUID estable para reintento</text>
+  <text x="1228" y="375" class="body">No envía éxito antes del commit</text>
+
+  <rect x="1526" y="274" width="214" height="128" class="blue"/>
+  <text x="1546" y="304" class="label">Admin / proyector</text>
+  <text x="1546" y="329" class="body">Login + autorización</text>
+  <text x="1546" y="352" class="body">RPC agregado cada 2 s</text>
+  <text x="1546" y="375" class="body">Solo mientras está activa</text>
+  <path d="M1162 338H1199" class="blueLine"/>
+  <path d="M1480 338H1517" class="blueLine dash"/>
+
+  <rect x="922" y="432" width="818" height="246" class="new"/>
+  <text x="946" y="466" class="label">Supabase Data API + Postgres · fuente única de verdad</text>
+  <rect x="946" y="488" width="256" height="132" rx="12" fill="#fff" stroke="#cde6dd"/>
+  <text x="966" y="517" class="label">Transacción por voto</text>
+  <text x="966" y="543" class="body">1. Bloquea asamblea/pregunta</text>
+  <text x="966" y="566" class="body">2. Valida código hash/opción/estado</text>
+  <text x="966" y="589" class="body">3. Registra derecho + papeleta</text>
+  <text x="966" y="612" class="body">4. Confirma o revierte completo</text>
+  <rect x="1220" y="488" width="246" height="132" rx="12" fill="#fff" stroke="#cde6dd"/>
+  <text x="1240" y="517" class="label">Separación</text>
+  <text x="1240" y="543" class="body">Derechos: pregunta + credencial</text>
+  <text x="1240" y="566" class="body">Papeleta: pregunta + opción</text>
+  <text x="1240" y="589" class="body">Sin código, UUID ni hora</text>
+  <text x="1240" y="612" class="body">RLS cerrado; RPC con permisos</text>
+  <rect x="1484" y="488" width="232" height="132" rx="12" fill="#fff" stroke="#cde6dd"/>
+  <text x="1504" y="517" class="label">Resumen protegido</text>
+  <text x="1504" y="543" class="body">Durante: participación por defecto</text>
+  <text x="1504" y="566" class="body">Cerrada: conteos por opción</text>
+  <text x="1504" y="589" class="body">En vivo: solo si admin lo activa</text>
+  <text x="1504" y="612" class="body">No publica papeletas individuales</text>
+  <path d="M1330 402V423" class="blueLine"/><path d="M1630 402V423" class="blueLine"/>
+  <path d="M1202 554H1212" class="line"/><path d="M1466 554H1476" class="line"/>
+
+  <rect x="922" y="704" width="818" height="140" class="blue"/>
+  <text x="946" y="738" class="label">Flujo de pantalla sin WebSocket</text>
+  <text x="946" y="767" class="body">Una proyección autorizada consulta agregado cada 2 s; solicitud no solapada, pausa oculta/sin conexión.</text>
+  <text x="946" y="792" class="body">4 h activas = 7.200 consultas totales. Móviles: cero Realtime y cero polling continuo.</text>
+  <text x="946" y="821" class="small">Última sincronización visible; actualización manual; tras reconectar solicita instantánea nueva.</text>
+
+  <rect x="922" y="866" width="818" height="168" class="dark"/>
+  <text x="946" y="900" class="label">Estado de prueba y límites</text>
+  <text x="946" y="928" class="body">Unitarias: 7 aprobadas · E2E local con Supabase simulado: 3 aprobadas · build/typecheck aprobados.</text>
+  <text x="946" y="953" class="body">SQL, RLS, concurrencia real, latencia del proveedor y k6: pendientes de entorno autorizado.</text>
+  <text x="946" y="978" class="body">Voto/código antiguo no migra en claro: emitir y distribuir credenciales nuevas antes de usar esta ruta.</text>
+  <text x="946" y="1007" class="small">Cambios locales no desplegados; no representa un sistema operativo hasta aplicar/revisar migración y ensayar.</text>
+
+  <rect x="34" y="1096" width="1732" height="104" rx="18" fill="#fff" stroke="#dbe5ef"/>
+  <text x="62" y="1133" class="label">Lectura de flechas</text>
+  <path d="M236 1128H316" class="blueLine"/><text x="330" y="1133" class="body">HTTPS/RPC de voto o resumen</text>
+  <path d="M566 1128H646" class="line dash"/><text x="660" y="1133" class="body">Autenticación / consulta administrativa</text>
+  <text x="62" y="1173" class="small">Anonimato operativo: se separan derecho y papeleta, pero quedan riesgos de operador, proveedor, accesos privilegiados y correlación temporal.</text>
+</svg>
