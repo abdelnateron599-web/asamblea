@@ -40,6 +40,8 @@ Vercel -- SPA/archivos estáticos; sin Vercel Functions
 
 ## Cambios principales
 
+- `angular.json`: desactivada la optimizacion de CSS critico inline en produccion. Angular emitia la hoja con `media="print"` y un `onload` inline; la CSP `script-src 'self'` bloqueaba ese manejador y el navegador no activaba los estilos. Confirmado en la ruta publicada `/admin/login`.
+
 | Archivos/área | Cambio |
 |---|---|
 | `src/app/core/services/data.service.ts`, `auth.service.ts`, `supabase.service.ts`, `src/app/core/auth/admin.guard.ts`, `app.routes.ts` | RPC HTTPS con `no-store`, timeout 8 s, hasta 2 reintentos transitorios con jitter/`Retry-After`; sesión y allowlist de administradores. No se reintentan rechazos definitivos. |
