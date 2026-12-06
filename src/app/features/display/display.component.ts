@@ -57,7 +57,12 @@ import { environment } from '../../../environments/environment';
               <span class="w-3 h-3 rounded-full bg-error pulse-indicator shadow-[0_0_8px_rgba(186,26,26,0.6)]"></span>
               <span class="font-body-lg text-body-lg text-on-surface-variant">La votación está en curso</span>
             </div>
-            <span class="mt-3 text-sm text-on-surface-variant">{{ participationPercentage() | number:'1.0-1' }}% de los códigos habilitados</span>
+            <span *ngIf="eligibleCount() > 0; else noEligibleCodes" class="mt-3 text-sm text-on-surface-variant">
+              {{ totalVotes() }} de {{ eligibleCount() }} códigos habilitados · {{ participationPercentage() | number:'1.0-1' }}%
+            </span>
+            <ng-template #noEligibleCodes>
+              <span class="mt-3 text-sm text-on-surface-variant">No hay códigos de cuatro cifras habilitados</span>
+            </ng-template>
           </div>
 
           <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full text-center mb-section-gap animate-fade-in">

@@ -49,7 +49,9 @@ Vercel -- SPA/archivos estáticos; sin Vercel Functions
 | `display.component.ts`, `dashboard.component.ts`, `assembly-detail.component.ts` | Proyección agregada con polling HTTPS cada 2 s, sin marca de hora ni botón manual; aviso visible solo si hay datos desactualizados; acciones administrativas mediante RPC protegida donde corresponde; borrados se detienen si hay derechos o votos; códigos solo se muestran una vez; exportaciones de resultados agregados y CSV protegido contra fórmulas. Interruptor de resultados en vivo apagado por defecto. |
 | `supabase/migrations/202612050001_voting_security.sql` | Migración propuesta, preflight, ACL/RLS y snapshots para rollback, tablas privadas, funciones `SECURITY DEFINER` con `search_path` fijado, código aleatorio/hash, voto transaccional, funciones admin, resumen y conciliación. La ejecución manual reportada falló con `42830`; se adelantó el índice único. El resultado remoto/rollback y la sintaxis PostgreSQL completa siguen sin verificarse. |
 | `supabase/migrations/202612050002_four_digit_codes.sql` | Cambia la aplicación a códigos numéricos de cuatro cifras; conserva registros antiguos sin aceptarlos y limita el espacio global a 10.000. No se ejecutó en Supabase remoto; el rollback se detiene si ya existen credenciales de cuatro cifras. |
+| `supabase/migrations/202612050003_count_active_codes.sql` | Ajusta el denominador de participación y el total administrativo para contar solo códigos numéricos habilitados; conserva las filas antiguas. No se ejecutó en Supabase remoto. |
 | `supabase/rollback/202612050001_restore_legacy_security.sql` | Restaura snapshots de políticas/permisos/RLS y retira funciones/índices/tablas nuevas. Se niega a borrar credenciales/derechos/papeletas si ya existen; no es una reversión operativa después de comenzar a votar. |
+| `supabase/rollback/202612050003_restore_all_credential_counts.sql` | Revierte solamente la corrección de conteo; no cambia códigos, derechos ni papeletas. |
 | `supabase/tests/voting_integrity.sql`, `e2e/voting.spec.ts`, `scripts/voting-load.js` | Pruebas sintéticas SQL, E2E con Supabase simulado y script k6 con puerta de aprobación, aislamiento por ref exacta y modos de flujo/ráfaga. |
 | `.env.example`, `.gitignore`, `scripts/write-runtime-config.mjs`, `vercel.json`, `README.md` | Configuración de build sin secretos, runtime sin caché, CSP y cabeceras, exclusión de `.env`/artefactos, guía básica. |
 | `diagrama-funcionamiento.svg` | Diagrama de estado actual y arquitectura prevista tras aplicar y validar la migración. |
@@ -98,8 +100,8 @@ Fuentes oficiales consultadas el 5-dic-2026: [límites Realtime](https://supabas
 | Verificación | Resultado real | Alcance |
 |---|---|---|
 | `npm run typecheck` | Pasó | TypeScript de aplicación. |
-| `npm run build` | Pasó con variables placeholder de prueba; inicial 283,06 kB raw (transferencia estimada 76,95 kB) | Build local; no despliegue. Advertencias CommonJS de `canvg/core-js`, `html2canvas` y `qrcode`. |
-| `npm test -- --watch=false` | 4 archivos, 11 pruebas pasaron | Unitarias en entorno local. |
+| `npm run build` | Pasó con variables placeholder de prueba; inicial 283,37 kB raw (transferencia estimada 77,13 kB) | Build local; no despliegue. Advertencias CommonJS de `canvg/core-js`, `html2canvas` y `qrcode`. |
+| `npm test -- --watch=false` | 5 archivos, 13 pruebas pasaron | Unitarias en entorno local. |
 | `npm run test:e2e` | 3 escenarios Chromium pasaron | Supabase falso en rutas Playwright; no prueba Auth/RLS/PostgreSQL real. |
 | `npm audit` | 11 vulnerabilidades de desarrollo: 10 moderadas y 1 alta en `tar@7.5.24` (dependencia del árbol Angular CLI/npm). `npm audit fix` ofrece una ruta para `tar`; el intento seguro no cambió el lockfile. La corrección de `minimatch` requiere Angular CLI 22.3.0 (major incompatible); no se forzó. `npm ls tar --omit=dev` mostró árbol vacío. | El análisis anterior con `--omit=dev` registró 0 hallazgos de producción. Revisar al actualizar Angular CLI/tar. |
 | Lint | No disponible | No existe `lint` en `package.json`. |

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1240" viewBox="0 0 1800 1240" role="img" aria-labelledby="title desc">
   <title id="title">AsambleaApp: funcionamiento anterior y actual</title>
-  <desc id="desc">Comparación entre la arquitectura anterior y los cambios locales: voto por HTTPS con códigos de cuatro cifras y proyección agregada que consulta cada dos segundos. La migración 002 sigue pendiente de prueba y aplicación.</desc>
+  <desc id="desc">Comparación entre la arquitectura anterior y la actual: voto por HTTPS con códigos de cuatro cifras y proyección agregada que consulta cada dos segundos. No se confirmó el estado remoto de las migraciones Supabase.</desc>
   <defs>
     <linearGradient id="header" x1="0" x2="1"><stop stop-color="#123b72"/><stop offset="1" stop-color="#176b87"/></linearGradient>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#193754" flood-opacity=".12"/></filter>
@@ -22,7 +22,7 @@
   <circle cx="83" cy="82" r="25" fill="#fff" opacity=".16"/>
   <path d="M83 68v28M69 82h28" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
   <text x="126" y="76" class="title">AsambleaApp · funcionamiento anterior y actual</text>
-  <text x="126" y="106" class="subtitle">Estado: cambios locales de 4 cifras/polling 2 s; migración 002 pendiente; no publicado.</text>
+  <text x="126" y="106" class="subtitle">Estado: cambios publicados; estado de las migraciones Supabase 002/003 sin confirmar.</text>
   <rect x="1460" y="55" width="270" height="44" rx="22" fill="#fff" opacity=".16"/>
   <text x="1595" y="82" text-anchor="middle" class="pill" fill="#fff">REVISIÓN 05 DIC 2026</text>
 
@@ -31,7 +31,7 @@
   <rect x="58" y="184" width="180" height="28" rx="14" fill="#9a5b12"/>
   <text x="148" y="203" text-anchor="middle" class="pill" fill="#fff">REPOSITORIO ANTES</text>
   <text x="58" y="246" class="heading">Cliente conectado en tiempo real</text>
-  <text x="922" y="203" class="pill" fill="#16705e">CAMBIOS LOCALES</text>
+  <text x="922" y="203" class="pill" fill="#16705e">FLUJO ACTUAL</text>
   <text x="922" y="246" class="heading">Escritura HTTPS; resumen agregado</text>
 
   <!-- Previous architecture -->
@@ -129,10 +129,10 @@
 
   <rect x="922" y="866" width="818" height="168" class="dark"/>
   <text x="946" y="900" class="label">Estado de prueba y límites</text>
-  <text x="946" y="928" class="body">Unitarias: 11 aprobadas · E2E local con Supabase simulado: 3 aprobadas · build/typecheck aprobados.</text>
+  <text x="946" y="928" class="body">Unitarias: 13 aprobadas · E2E local con Supabase simulado: 3 aprobadas · build/typecheck aprobados.</text>
   <text x="946" y="953" class="body">SQL, RLS, concurrencia real, latencia del proveedor y k6: pendientes de entorno autorizado.</text>
   <text x="946" y="978" class="body">Migración 002: solo 4 cifras; conserva registros antiguos, pero sus códigos largos no funcionan.</text>
-  <text x="946" y="1007" class="small">Cambios locales sin publicar; no considerar listo hasta aplicar/revisar la migración y ensayar.</text>
+  <text x="946" y="1007" class="small">El porcentaje usa credenciales de 4 cifras tras migración 003; verificar esquema remoto y ensayar.</text>
 
   <rect x="34" y="1096" width="1732" height="104" rx="18" fill="#fff" stroke="#dbe5ef"/>
   <text x="62" y="1133" class="label">Lectura de flechas</text>
