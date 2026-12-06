@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DataService, TallySnapshot } from '../../core/services/data.service';
+import { isValidAccessCode } from '../../core/utils/access-code';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -297,8 +298,8 @@ import autoTable from 'jspdf-autotable';
             </div>
 
             <div *ngIf="tokenModal.mode() === 'import'">
-              <p class="text-sm text-gray-600 mb-2">Pega códigos de 20 a 32 letras o números (uno por línea). Usa códigos aleatorios criptográficos.</p>
-              <textarea [(ngModel)]="tokenImportText" rows="6" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-4 font-mono text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none resize-none" placeholder="TOKEN1&#10;TOKEN2&#10;TOKEN3"></textarea>
+              <p class="text-sm text-gray-600 mb-2">Pega códigos de cuatro cifras, uno por línea.</p>
+              <textarea [(ngModel)]="tokenImportText" rows="6" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-4 font-mono text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none resize-none" placeholder="0042&#10;0187&#10;9021"></textarea>
             </div>
 
             <div *ngIf="tokenModal.mode() === 'view'">
@@ -627,8 +628,8 @@ export class AssemblyDetailComponent implements OnInit {
 
   async importTokensConfirm() {
     const importedCodes = [...new Set(this.tokenImportText.split(/\r?\n/).map((value) => value.trim().toUpperCase()).filter(Boolean))];
-    if (importedCodes.length === 0 || importedCodes.length > 1000 || importedCodes.some((code) => !/^[A-Z0-9]{20,32}$/.test(code))) {
-      this.modal.showAlert('Códigos no válidos', 'Usa entre 1 y 1000 códigos únicos, de 20 a 32 letras o números cada uno.');
+    if (importedCodes.length === 0 || importedCodes.length > 1000 || importedCodes.some((code) => !isValidAccessCode(code))) {
+      this.modal.showAlert('Códigos no válidos', 'Usa entre 1 y 1000 códigos únicos de cuatro cifras.');
       return;
     }
     try {

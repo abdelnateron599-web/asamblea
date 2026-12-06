@@ -36,7 +36,7 @@ if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(baseUrl)
 const codes = JSON.parse(open(codesFile));
 const requiredCodes = duplicateMode === 'none' ? users : 1;
 if (!Array.isArray(codes) || codes.length < requiredCodes
-  || codes.slice(0, requiredCodes).some((code) => typeof code !== 'string' || !/^[A-Z0-9]{20,32}$/.test(code))) {
+  || codes.slice(0, requiredCodes).some((code) => typeof code !== 'string' || !/^[0-9]{4}$/.test(code))) {
   throw new Error(`The synthetic code file must contain at least ${requiredCodes} unique, valid codes.`);
 }
 if (duplicateMode === 'none' && new Set(codes.slice(0, users)).size !== users) {

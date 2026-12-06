@@ -30,7 +30,7 @@ describe('AttendeeComponent', () => {
     });
     const fixture = TestBed.createComponent(AttendeeComponent);
     const component = fixture.componentInstance;
-    component.accessCode = 'AB12CD34EF56GH78';
+    component.accessCode = '0042';
     await component.login();
     component.selectOption(question.opciones[0].id);
 
@@ -53,7 +53,7 @@ describe('AttendeeComponent', () => {
     });
     const fixture = TestBed.createComponent(AttendeeComponent);
     const component = fixture.componentInstance;
-    component.accessCode = 'AB12CD34EF56GH78';
+    component.accessCode = '0042';
     await component.login();
     component.selectOption(question.opciones[0].id);
     await component.submitVote();
@@ -78,7 +78,7 @@ describe('AttendeeComponent', () => {
     });
     const fixture = TestBed.createComponent(AttendeeComponent);
     const component = fixture.componentInstance;
-    component.accessCode = 'AB12CD34EF56GH78';
+    component.accessCode = '0042';
     await component.login();
     component.selectOption(question.opciones[0].id);
     await component.submitVote();
@@ -86,5 +86,37 @@ describe('AttendeeComponent', () => {
     expect(component.hasVoted()).toBe(true);
     expect(component.voteConfirmedThisSession()).toBe(false);
     expect(component.isPendingConfirmation()).toBe(false);
+  });
+
+  it('rejects a three-digit code before contacting the voting API', async () => {
+    const api = { getVoterContext: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [AttendeeComponent],
+      providers: [{ provide: DataService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(AttendeeComponent);
+    const component = fixture.componentInstance;
+    component.accessCode = '042';
+
+    await component.login();
+
+    expect(api.getVoterContext).not.toHaveBeenCalled();
+    expect(component.errorMsg()).toBeTruthy();
+  });
+
+  it('rejects previously issued long codes before contacting the voting API', async () => {
+    const api = { getVoterContext: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [AttendeeComponent],
+      providers: [{ provide: DataService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(AttendeeComponent);
+    const component = fixture.componentInstance;
+    component.accessCode = 'AB12CD34EF56GH789012';
+
+    await component.login();
+
+    expect(api.getVoterContext).not.toHaveBeenCalled();
+    expect(component.errorMsg()).toBeTruthy();
   });
 });

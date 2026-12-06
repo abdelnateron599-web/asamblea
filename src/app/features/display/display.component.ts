@@ -11,22 +11,9 @@ import { environment } from '../../../environments/environment';
   imports: [CommonModule],
   template: `
     <div class="min-h-screen bg-surface-bright mesh-bg flex flex-col font-body-md text-body-md text-on-surface antialiased overflow-hidden">
-      <div class="flex items-center justify-between gap-4 px-6 py-3 bg-white/80 border-b border-outline-variant">
-        <div class="text-sm text-on-surface-variant" role="status" aria-live="polite">
-          <span *ngIf="!assemblyId()">Pantalla de votación</span>
-          <span *ngIf="assemblyId() && !isRefreshing() && !snapshotStale()">Actualizado: {{ lastSyncedAt() | date:'HH:mm:ss' }}</span>
-          <span *ngIf="isRefreshing()">Sincronizando…</span>
-          <span *ngIf="snapshotStale()" class="text-error font-semibold">
-            {{ refreshError() || 'Datos desactualizados' }}
-            <span *ngIf="lastSyncedAt()"> · Último dato {{ lastSyncedAt() | date:'HH:mm:ss' }}</span>
-          </span>
-        </div>
-        <button *ngIf="assemblyId()" type="button" (click)="refreshSnapshot(true)" [disabled]="isRefreshing()"
-          class="px-4 py-2 rounded-lg border border-outline-variant text-sm font-medium hover:bg-surface-container-low disabled:opacity-50">
-          {{ isRefreshing() ? 'Actualizando…' : 'Actualizar ahora' }}
-        </button>
+      <div *ngIf="snapshotStale()" class="px-4 py-2 text-center bg-error-container text-error text-sm font-semibold" role="status" aria-live="polite">
+        {{ refreshError() || 'Datos desactualizados' }}
       </div>
-
       <div *ngIf="!assemblyId()" class="flex-1 flex flex-col items-center justify-center p-8">
         <div class="bg-surface-container-lowest p-8 rounded-xl w-full max-w-md border border-outline-variant shadow-lg text-center">
           <div class="w-20 h-20 bg-primary-fixed text-primary rounded-full flex items-center justify-center mx-auto mb-6">
@@ -52,7 +39,7 @@ import { environment } from '../../../environments/environment';
           <span *ngIf="!qrCodeDataUrl()" class="material-symbols-outlined text-8xl text-outline-variant mb-8 animate-pulse">hourglass_top</span>
           <h1 class="font-display-md text-[32px] md:text-[48px] font-bold text-on-surface leading-tight">Esperando votación…</h1>
           <p class="font-body-md md:font-body-lg text-on-surface-variant mt-4 max-w-lg mx-auto">
-            La pantalla no consulta continuamente mientras no hay una ronda activa. Actualiza cuando el administrador inicie una pregunta.
+            La pantalla se actualiza automáticamente cada dos segundos, incluso antes de que comience la siguiente pregunta.
           </p>
         </div>
 
@@ -73,14 +60,10 @@ import { environment } from '../../../environments/environment';
             <span class="mt-3 text-sm text-on-surface-variant">{{ participationPercentage() | number:'1.0-1' }}% de los códigos habilitados</span>
           </div>
 
-          <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="flex justify-center w-full max-w-md mx-auto mb-section-gap animate-fade-in">
-            <div class="w-full bg-surface-container-lowest rounded-2xl p-stack-lg flex flex-col items-center justify-center shadow-[0px_4px_20px_rgba(0,0,0,0.05)] border border-surface-container-low relative overflow-hidden">
-              <div class="absolute top-0 w-full h-1 bg-primary"></div>
-              <span class="font-label-md text-label-md text-on-surface-variant mb-base">Total de votos registrados</span>
-              <span class="font-display-lg text-display-lg text-primary">{{ displayVotes() }}</span>
-            </div>
+          <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full text-center mb-section-gap animate-fade-in">
+            <span class="font-label-md text-label-md text-on-surface-variant mb-base block">Total de votos registrados</span>
+            <span class="font-display-lg text-[120px] md:text-[180px] text-primary leading-none font-bold block">{{ displayVotes() }}</span>
           </div>
-
           <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full max-w-5xl flex flex-col gap-stack-lg animate-fade-in">
             <div *ngFor="let opcion of activeQuestion()?.opciones; let i = index" class="w-full group mt-stack-md">
               <div class="flex justify-between items-end mb-stack-sm px-2">
@@ -140,11 +123,10 @@ export class DisplayComponent implements OnInit {
   results = computed(() => this.snapshot()?.results ?? []);
   displayVotes = signal<number>(0);
   qrCodeDataUrl = signal('');
-  lastSyncedAt = signal<Date | null>(null);
-  isRefreshing = signal(false);
   snapshotStale = signal(false);
   refreshError = signal('');
   readonly pollIntervalMs = environment.summaryPollIntervalMs;
+  private retryDelayMs = 0;
 
   constructor() {
     effect(() => {
@@ -153,7 +135,7 @@ export class DisplayComponent implements OnInit {
     });
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && this.activeQuestion()?.estado === 'activa') {
+      if (document.visibilityState === 'visible' && this.assemblyId()) {
         void this.refreshSnapshot();
       } else if (document.visibilityState !== 'visible') {
         this.stopPolling();
@@ -194,40 +176,36 @@ export class DisplayComponent implements OnInit {
     this.stopPolling();
     this.assemblyId.set(normalizedId);
     this.snapshot.set(null);
-    this.lastSyncedAt.set(null);
     this.snapshotStale.set(false);
     this.refreshError.set('');
+    this.retryDelayMs = 0;
     await this.generateQR();
     await this.refreshSnapshot();
   }
 
-  async refreshSnapshot(manual = false): Promise<void> {
+  async refreshSnapshot(): Promise<void> {
     const assemblyId = this.assemblyId();
     if (!assemblyId || this.inFlight) return;
     this.stopPolling();
     this.inFlight = true;
-    this.isRefreshing.set(true);
-    if (manual) this.refreshError.set('');
 
     try {
       const snapshot = await this.data.getAssemblySnapshot(assemblyId);
       this.snapshot.set(snapshot);
-      this.lastSyncedAt.set(new Date());
       this.snapshotStale.set(false);
       this.refreshError.set('');
-      if (snapshot.question?.estado === 'activa') this.scheduleNextPoll();
+      this.retryDelayMs = 0;
     } catch {
       this.snapshotStale.set(true);
       this.refreshError.set('No se pudo conectar. La pantalla conserva el último dato confirmado.');
-      if (this.snapshot()?.question?.estado === 'activa') {
-        this.scheduleNextPoll(Math.max(this.pollIntervalMs, 5_000));
-      }
+      this.retryDelayMs = this.retryDelayMs
+        ? Math.min(this.retryDelayMs * 2, 30_000)
+        : Math.max(this.pollIntervalMs, 5_000);
     } finally {
-      this.isRefreshing.set(false);
       this.inFlight = false;
+      this.scheduleNextPoll(this.retryDelayMs || this.pollIntervalMs);
     }
   }
-
   animateVotes(target: number): void {
     const start = this.displayVotes();
     const difference = target - start;
@@ -246,7 +224,7 @@ export class DisplayComponent implements OnInit {
 
   private scheduleNextPoll(delay = this.pollIntervalMs): void {
     this.stopPolling();
-    if (!navigator.onLine || document.visibilityState !== 'visible' || this.activeQuestion()?.estado !== 'activa') return;
+    if (!navigator.onLine || document.visibilityState !== 'visible' || !this.assemblyId()) return;
     this.pollTimer = setTimeout(() => void this.refreshSnapshot(), delay);
   }
 

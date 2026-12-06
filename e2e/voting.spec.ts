@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const questionId = '11111111-1111-4111-8111-111111111111';
 const optionId = '22222222-2222-4222-8222-222222222222';
-const code = 'AB12CD34EF56GH78';
+const code = '0042';
 
 async function openVotingPage(page: import('@playwright/test').Page) {
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());

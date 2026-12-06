@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DataService, VotingApiError, VotingQuestion } from '../../core/services/data.service';
+import { isValidAccessCode, normalizeAccessCode } from '../../core/utils/access-code';
 
 @Component({
   selector: 'app-attendee',
@@ -21,10 +22,10 @@ import { DataService, VotingApiError, VotingQuestion } from '../../core/services
           <div>
             <label for="accessCode" class="block text-sm font-label-md text-on-surface-variant">Código de acceso</label>
             <input id="accessCode" name="accessCode" type="text" [(ngModel)]="accessCode"
-              required minlength="12" maxlength="32" autocomplete="off" autocapitalize="characters"
+              required minlength="4" maxlength="4" inputmode="numeric" autocomplete="off" autocapitalize="off"
               spellcheck="false" aria-describedby="access-code-help"
               class="mt-1 block w-full px-4 py-3 bg-surface border border-outline-variant rounded-lg focus:ring-primary focus:border-primary uppercase tracking-widest text-center text-xl text-on-surface"
-              placeholder="Ingresa tu código">
+              placeholder="----">
             <p id="access-code-help" class="text-xs text-on-surface-variant mt-2">El código no se guarda en este dispositivo.</p>
           </div>
           <div *ngIf="errorMsg()" role="alert" aria-live="polite" class="text-error text-sm text-center font-medium bg-error-container p-3 rounded-lg">
@@ -153,8 +154,8 @@ export class AttendeeComponent {
   }
 
   async login(): Promise<void> {
-    const code = this.normalizeCode(this.accessCode);
-    if (code.length < 12 || code.length > 32) {
+    const code = normalizeAccessCode(this.accessCode);
+    if (!isValidAccessCode(code)) {
       this.errorMsg.set('Revisa el código e inténtalo de nuevo.');
       return;
     }
@@ -173,7 +174,7 @@ export class AttendeeComponent {
     this.isCheckingVote.set(true);
     this.errorMsg.set('');
     try {
-      const context = await this.data.getVoterContext(this.normalizeCode(this.accessCode));
+      const context = await this.data.getVoterContext(normalizeAccessCode(this.accessCode));
       if (context.status === 'invalid_code') {
         this.tokenData.set(null);
         this.activeQuestion.set(null);
@@ -343,10 +344,6 @@ export class AttendeeComponent {
     this.isPendingConfirmation.set(false);
     this.canRetryVote.set(false);
     this.errorMsg.set('El código ya fue utilizado para esta pregunta. No se puede confirmar si corresponde a este envío.');
-  }
-
-  private normalizeCode(value: string): string {
-    return value.trim().toUpperCase();
   }
 
   getButtonClass(index: number, optionId: string): string {
