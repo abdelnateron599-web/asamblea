@@ -14,14 +14,17 @@ export interface VotingQuestion {
 }
 
 export interface VoterContext {
-  status: 'ready' | 'waiting' | 'invalid_code' | 'assembly_closed';
+  status: 'ready' | 'waiting' | 'assembly_closed' | 'assembly_not_found' | 'invalid_request' | 'rate_limited';
   assembly_id?: string;
   question?: VotingQuestion | null;
   has_voted?: boolean;
+  retry_after_seconds?: number;
 }
 
 export interface VoteSubmission {
-  status: 'accepted' | 'already_confirmed' | 'already_voted' | 'invalid_code' | 'voting_closed' | 'invalid_option';
+  status: 'accepted' | 'already_confirmed' | 'already_voted' | 'session_required' | 'voting_closed'
+    | 'invalid_option' | 'invalid_request' | 'rate_limited' | 'request_conflict';
+  retry_after_seconds?: number;
 }
 
 export interface TallySnapshot {
@@ -62,30 +65,24 @@ const MAX_RETRY_AFTER_MS = 10_000;
 export class DataService {
   private readonly injector = inject(Injector);
 
-  getVoterContext(accessCode: string): Promise<VoterContext> {
-    return this.callRpc('get_voter_context', { p_access_code: accessCode }, false, true);
+  getVoterContext(assemblyId: string): Promise<VoterContext> {
+    return this.callVoterApi(`/api/voter-context?assembly=${encodeURIComponent(assemblyId)}`);
   }
 
   castVote(
-    accessCode: string,
     questionId: string,
     optionId: string,
     requestId: string,
   ): Promise<VoteSubmission> {
-    return this.callRpc('submit_secret_ballot', {
-      p_access_code: accessCode,
-      p_question_id: questionId,
-      p_option_id: optionId,
-      p_request_id: requestId,
-    }, false, true);
-  }
-
-  verifyVote(accessCode: string, questionId: string, requestId: string): Promise<boolean> {
-    return this.callRpc('verify_secret_ballot', {
-      p_access_code: accessCode,
-      p_question_id: questionId,
-      p_request_id: requestId,
-    }, false, true);
+    return this.callVoterApi('/api/submit-vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_question_id: questionId,
+        p_option_id: optionId,
+        p_request_id: requestId,
+      }),
+    });
   }
 
   getAssemblySnapshot(assemblyId: string): Promise<TallySnapshot> {
@@ -101,30 +98,6 @@ export class DataService {
 
   getAssemblyResults(assemblyId: string): Promise<QuestionResult[]> {
     return this.callRpc('admin_get_assembly_results', { p_assembly_id: assemblyId }, true, true);
-  }
-
-  countVotingCredentials(assemblyId: string): Promise<number> {
-    return this.callRpc('count_voting_credentials', { p_assembly_id: assemblyId }, true, true);
-  }
-
-  issueVotingCodes(assemblyId: string, quantity: number): Promise<string[]> {
-    return this.callRpc('issue_voting_codes', {
-      p_assembly_id: assemblyId,
-      p_quantity: quantity,
-    }, true, false);
-  }
-
-  importVotingCodes(assemblyId: string, codes: string[]): Promise<string[]> {
-    return this.callRpc('import_voting_codes', {
-      p_assembly_id: assemblyId,
-      p_codes: codes,
-    }, true, false);
-  }
-
-  revokeUnusedVotingCodes(assemblyId: string): Promise<number> {
-    return this.callRpc('revoke_unused_voting_codes', {
-      p_assembly_id: assemblyId,
-    }, true, false);
   }
 
   saveQuestion(assemblyId: string, questionId: string | null, text: string, options: string[]) {
@@ -157,6 +130,51 @@ export class DataService {
 
   deleteAssembly(assemblyId: string) {
     return this.callRpc('admin_delete_assembly_if_unused', { p_assembly_id: assemblyId }, true, false);
+  }
+
+  private async callVoterApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const headers = new Headers(init.headers);
+      headers.set('Accept', 'application/json');
+      headers.set('Cache-Control', 'no-store');
+      headers.set('Pragma', 'no-cache');
+      const response = await fetch(path, {
+        ...init,
+        mode: 'same-origin',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        signal: controller.signal,
+        headers,
+      });
+      const responseText = await response.text();
+      let payload: unknown = null;
+      try {
+        payload = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        throw new VotingApiError('invalid_response', response.status, response.status >= 500);
+      }
+      if (response.status === 429 && payload && typeof payload === 'object'
+        && 'status' in payload && payload.status === 'rate_limited') {
+        return payload as T;
+      }
+      if (!response.ok) {
+        const code = payload && typeof payload === 'object' && 'error' in payload
+          ? String(payload.error)
+          : 'request_failed';
+        throw new VotingApiError(code, response.status, response.status === 408 || response.status >= 500);
+      }
+      if (!payload || typeof payload !== 'object') throw new VotingApiError('invalid_response', response.status);
+      return payload as T;
+    } catch (error) {
+      if (error instanceof VotingApiError) throw error;
+      const retryable = error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError');
+      throw new VotingApiError('connection_unavailable', 0, retryable);
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private async callRpc<T>(

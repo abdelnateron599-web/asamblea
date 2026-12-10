@@ -1,0 +1,2 @@
+-- The load fixture script creates fresh synthetic assemblies, questions and codes.
+-- Do not seed voter credentials or ballots into every local reset.

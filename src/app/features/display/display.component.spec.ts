@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataService } from '../../core/services/data.service';
 import { DisplayComponent } from './display.component';
 
@@ -31,7 +31,7 @@ function renderParticipation(eligibleCount: number, totalVotes = 0): string {
   return rendered.replace(/\s+/g, ' ').trim();
 }
 
-describe('DisplayComponent participation status', () => {
+describe('DisplayComponent anonymous participation status', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [DisplayComponent],
@@ -42,11 +42,13 @@ describe('DisplayComponent participation status', () => {
     });
   });
 
-  it('explains when the assembly has no enabled four-digit codes', () => {
-    expect(renderParticipation(0)).toContain('No hay códigos de cuatro cifras habilitados');
+  it('shows registered votes without exposing identity or credential totals', () => {
+    const rendered = renderParticipation(500);
+    expect(rendered).toContain('0 votos registrados');
+    expect(rendered).not.toMatch(/código|credencial|elegible/i);
   });
 
-  it('shows the vote count and a true zero percent when no votes are registered yet', () => {
-    expect(renderParticipation(500)).toContain('0 de 500 códigos habilitados · 0%');
+  it('reflects the stored vote count while the question remains open', () => {
+    expect(renderParticipation(500, 37)).toContain('37 votos registrados');
   });
 });

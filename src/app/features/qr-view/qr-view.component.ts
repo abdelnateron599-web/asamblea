@@ -44,9 +44,10 @@ export class QrViewComponent implements OnInit {
   }
 
   async generateQR() {
-    const url = window.location.origin + '/attendee';
+    const url = new URL('/attendee', window.location.origin);
+    url.searchParams.set('assembly', this.assemblyId);
     try {
-      this.qrDataUrl.set(await QRCode.toDataURL(url, {
+      this.qrDataUrl.set(await QRCode.toDataURL(url.toString(), {
         width: 500,
         margin: 2,
         color: {

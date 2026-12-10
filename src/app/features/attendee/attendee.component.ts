@@ -1,77 +1,93 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { DataService, VotingApiError, VotingQuestion } from '../../core/services/data.service';
-import { isValidAccessCode, normalizeAccessCode } from '../../core/utils/access-code';
+
+interface PendingVote {
+  requestId: string;
+  optionId: string;
+}
 
 @Component({
   selector: 'app-attendee',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule],
   template: `
-    <div class="min-h-screen bg-surface flex flex-col items-center justify-center">
+    <div class="min-h-screen bg-surface flex flex-col items-center justify-center" data-voter-flow="anonymous-cookie">
       <div *ngIf="!navigatorOnLine()" class="fixed top-4 left-4 right-4 z-20 mx-auto max-w-xl rounded-lg bg-amber-100 px-4 py-3 text-center text-sm text-amber-900 shadow" role="status" aria-live="polite">
         Sin conexión. El voto solo se registra al confirmarlo con el servidor.
       </div>
-      <div *ngIf="!tokenData()" class="w-full max-w-md bg-surface-container-lowest rounded-xl shadow-lg p-8 mx-4">
-        <div class="text-center mb-8">
-          <h1 class="text-2xl font-headline-md font-bold text-on-surface">Bienvenido</h1>
-          <p class="text-on-surface-variant font-body-md mt-2">Ingresa tu código de acceso para participar</p>
-        </div>
-        <form (ngSubmit)="login()" class="space-y-6">
-          <div>
-            <label for="accessCode" class="block text-sm font-label-md text-on-surface-variant">Código de acceso</label>
-            <input id="accessCode" name="accessCode" type="text" [(ngModel)]="accessCode"
-              required minlength="4" maxlength="4" inputmode="numeric" autocomplete="off" autocapitalize="off"
-              spellcheck="false" aria-describedby="access-code-help"
-              class="mt-1 block w-full px-4 py-3 bg-surface border border-outline-variant rounded-lg focus:ring-primary focus:border-primary uppercase tracking-widest text-center text-xl text-on-surface"
-              placeholder="----">
-            <p id="access-code-help" class="text-xs text-on-surface-variant mt-2">El código no se guarda en este dispositivo.</p>
-          </div>
-          <div *ngIf="errorMsg()" role="alert" aria-live="polite" class="text-error text-sm text-center font-medium bg-error-container p-3 rounded-lg">
-            {{ errorMsg() }}
-          </div>
-          <button type="submit" [disabled]="isLoading() || !accessCode.trim()"
-            class="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-label-md text-on-primary bg-primary hover:bg-primary-container focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 transition-colors">
-            {{ isLoading() ? 'Verificando…' : 'Entrar' }}
-          </button>
-        </form>
-      </div>
 
-      <div *ngIf="tokenData() && (!activeQuestion() || activeQuestion()?.estado !== 'activa')"
+      <section *ngIf="!sessionReady() && isCheckingVote()" class="w-full max-w-md mx-4 rounded-xl bg-surface-container-lowest p-8 text-center shadow-lg" role="status" aria-live="polite">
+        <span class="material-symbols-outlined mb-3 animate-spin text-3xl text-primary" aria-hidden="true">progress_activity</span>
+        <h1 class="text-2xl font-headline-md font-bold text-on-surface">Conectando con la votación</h1>
+        <p class="mt-2 text-on-surface-variant">Preparando esta sesión anónima…</p>
+      </section>
+
+      <section *ngIf="!sessionReady() && !isCheckingVote()" class="w-full max-w-md mx-4 rounded-xl bg-surface-container-lowest p-8 text-center shadow-lg">
+        <h1 class="text-2xl font-headline-md font-bold text-on-surface">No se pudo abrir la votación</h1>
+        <p class="mt-3 text-on-surface-variant" role="alert" aria-live="polite">{{ errorMsg() }}</p>
+        <button *ngIf="assemblyId()" type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
+          class="mt-6 w-full rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
+          Reintentar
+        </button>
+      </section>
+
+      <section *ngIf="sessionReady() && !assemblyClosed() && (!activeQuestion() || activeQuestion()?.estado === 'creada')"
         class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
-        <h3 class="text-headline-lg font-bold text-on-surface">Esperando pregunta</h3>
-        <p class="text-body-lg text-on-surface-variant mt-4 max-w-md">
-          {{ activeQuestion()?.estado === 'cerrada' ? 'La votación se cerró.' : 'La votación comenzará en breve.' }}
-          <br>Actualiza esta pantalla cuando se anuncie la siguiente pregunta.
+        <h1 class="text-headline-lg font-bold text-on-surface">Esperando votación</h1>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">
+          La siguiente pregunta aparecerá aquí cuando comience.
         </p>
-        <div *ngIf="errorMsg()" role="status" aria-live="polite" class="mt-4 text-error text-sm">{{ errorMsg() }}</div>
-        <div class="mt-6 flex flex-col sm:flex-row gap-3">
-          <button type="button" (click)="refreshVotingState()" [disabled]="isCheckingVote() || !navigatorOnLine()"
-            class="bg-primary text-on-primary px-5 py-3 rounded-xl font-medium disabled:opacity-50">
-            {{ isCheckingVote() ? 'Consultando…' : 'Actualizar votación' }}
-          </button>
-          <button type="button" (click)="logout()" class="text-primary px-5 py-3 font-label-md hover:underline">Salir</button>
-        </div>
-      </div>
+        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
+          class="mt-6 rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
+          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
+        </button>
+        <p *ngIf="errorMsg()" class="mt-4 text-sm text-error" role="status" aria-live="polite">{{ errorMsg() }}</p>
+      </section>
 
-      <div *ngIf="tokenData() && activeQuestion()?.estado === 'activa' && hasVoted() && voteConfirmedThisSession()"
+      <section *ngIf="sessionReady() && assemblyClosed()" class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
+        <h1 class="text-headline-lg font-bold text-on-surface">La asamblea ha finalizado</h1>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">Ya no se reciben votos.</p>
+      </section>
+
+      <section *ngIf="sessionReady() && activeQuestion()?.estado === 'cerrada' && !assemblyClosed()"
         class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
-        <h3 class="text-display-lg font-bold text-on-surface">¡Voto confirmado!</h3>
-        <p class="text-body-lg text-on-surface-variant mt-4 max-w-md">
-          El servidor confirmó el registro. Espera a que se anuncie la siguiente pregunta.
-        </p>
-      </div>
+        <h1 class="text-headline-lg font-bold text-on-surface">Esta votación ha finalizado.</h1>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">Cuando comience otra pregunta, actualiza esta pantalla para participar.</p>
+        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
+          class="mt-6 rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
+          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
+        </button>
+      </section>
 
-      <div *ngIf="tokenData() && activeQuestion()?.estado === 'activa' && hasVoted() && !voteConfirmedThisSession()"
+      <section *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && hasVoted() && voteConfirmedThisSession()"
         class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
-        <h3 class="text-headline-lg font-bold text-on-surface">Código ya utilizado</h3>
-        <p class="text-body-lg text-on-surface-variant mt-4 max-w-md" role="status" aria-live="polite">
-          El servidor registra que este código ya se usó para esta pregunta. No es posible confirmar si corresponde a este dispositivo. Si no reconoces el envío, contacta a la mesa de ayuda.
-        </p>
-      </div>
+        <span class="material-symbols-outlined mb-3 text-5xl text-secondary" aria-hidden="true">task_alt</span>
+        <h1 class="text-display-lg font-bold text-on-surface">Tu voto se ha registrado correctamente.</h1>
+        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
+          class="mt-6 rounded-xl border border-primary px-5 py-3 font-medium text-primary disabled:opacity-50">
+          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
+        </button>
+      </section>
 
-      <main *ngIf="tokenData() && activeQuestion()?.estado === 'activa' && !hasVoted()"
+      <section *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && isPendingConfirmation()"
+        class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
+        <h1 class="text-headline-lg font-bold text-on-surface">No pudimos confirmar tu voto. Intenta nuevamente.</h1>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">El mismo envío se volverá a intentar para evitar registrar otro voto.</p>
+        <button type="button" (click)="submitVote(true)" [disabled]="isVoting() || !navigatorOnLine() || retryAfterSeconds() > 0"
+          class="mt-6 w-full max-w-md rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
+          {{ isVoting() ? 'Enviando tu voto…' : 'Reintentar el mismo voto' }}
+        </button>
+      </section>
+
+      <section *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && hasVoted() && !voteConfirmedThisSession() && !isPendingConfirmation()"
+        class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
+        <h1 class="text-headline-lg font-bold text-on-surface">Ya participaste en esta votación.</h1>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">Puedes volver a participar cuando comience otra pregunta.</p>
+      </section>
+
+      <main *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && !hasVoted() && !isPendingConfirmation()"
         class="flex-1 flex flex-col items-center justify-center p-container-margin md:p-section-gap max-w-[1200px] mx-auto w-full relative animate-fade-in">
         <div class="w-full max-w-[600px] mx-auto flex flex-col gap-section-gap mt-12 md:mt-0">
           <div class="text-center flex flex-col gap-stack-md">
@@ -79,9 +95,7 @@ import { isValidAccessCode, normalizeAccessCode } from '../../core/utils/access-
             <h1 class="font-headline-lg text-headline-lg text-on-surface md:text-[36px] text-[28px] leading-tight">
               {{ activeQuestion()?.enunciado }}
             </h1>
-            <p class="font-body-lg text-body-lg text-on-surface-variant max-w-md mx-auto">
-              Selecciona una opción y confirma tu voto.
-            </p>
+            <p class="font-body-lg text-body-lg text-on-surface-variant max-w-md mx-auto">Selecciona una opción y vota.</p>
           </div>
 
           <div class="flex flex-col gap-stack-md w-full">
@@ -100,35 +114,25 @@ import { isValidAccessCode, normalizeAccessCode } from '../../core/utils/access-
           <div *ngIf="errorMsg()" role="alert" aria-live="polite" class="text-error text-sm text-center bg-error-container p-3 rounded-lg">
             {{ errorMsg() }}
           </div>
-          <div *ngIf="isPendingConfirmation()" class="text-center space-y-3" role="status" aria-live="polite">
-            <p class="text-on-surface-variant text-sm">No hay confirmación todavía. El voto no se muestra como aceptado.</p>
-            <button type="button" (click)="verifyPendingVote()" [disabled]="isVoting()"
-              class="w-full border border-primary text-primary px-6 py-3 rounded-xl font-medium disabled:opacity-50">
-              {{ isVoting() ? 'Verificando…' : 'Verificar confirmación' }}
-            </button>
-            <button *ngIf="canRetryVote()" type="button" (click)="submitVote(true)" [disabled]="isVoting()"
-              class="w-full bg-primary text-on-primary px-6 py-3 rounded-xl font-medium disabled:opacity-50">
-              Reintentar el mismo envío
-            </button>
-          </div>
-          <div *ngIf="!isPendingConfirmation()" class="mt-2 flex justify-center w-full">
-            <button type="button" (click)="submitVote()" [disabled]="!selectedOptionId() || isVoting()"
-              class="w-full bg-primary text-on-primary px-6 py-4 rounded-2xl font-headline-md text-[20px] font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-container hover:text-on-primary-container shadow-lg transition-all active:scale-95 flex justify-center items-center gap-2">
-              {{ isVoting() ? 'Enviando…' : 'Confirmar voto' }}
-            </button>
-          </div>
+          <button type="button" (click)="submitVote()" [disabled]="!selectedOptionId() || isVoting() || !navigatorOnLine()"
+            class="mt-2 w-full bg-primary text-on-primary px-6 py-4 rounded-2xl font-headline-md text-[20px] font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-container hover:text-on-primary-container shadow-lg transition-all active:scale-95 flex justify-center items-center gap-2">
+            <span *ngIf="isVoting()" class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span>
+            {{ isVoting() ? 'Enviando tu voto…' : 'Votar' }}
+          </button>
         </div>
       </main>
     </div>
   `,
 })
-export class AttendeeComponent {
+export class AttendeeComponent implements OnInit {
   private readonly data = inject(DataService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
-  accessCode = '';
-  tokenData = signal<{ assembly_id: string } | null>(null);
+  assemblyId = signal('');
+  sessionReady = signal(false);
   activeQuestion = signal<VotingQuestion | null>(null);
-  isLoading = signal(false);
+  assemblyClosed = signal(false);
   isCheckingVote = signal(false);
   isVoting = signal(false);
   errorMsg = signal('');
@@ -136,12 +140,12 @@ export class AttendeeComponent {
   voteConfirmedThisSession = signal(false);
   selectedOptionId = signal<string | null>(null);
   isPendingConfirmation = signal(false);
-  canRetryVote = signal(false);
   navigatorOnLine = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
+  retryAfterSeconds = signal(0);
 
   private requestId: string | null = null;
   private lastQuestionId: string | null = null;
-  private readonly destroyRef = inject(DestroyRef);
+  private retryTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     const updateOnlineState = () => this.navigatorOnLine.set(navigator.onLine);
@@ -150,200 +154,225 @@ export class AttendeeComponent {
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('online', updateOnlineState);
       window.removeEventListener('offline', updateOnlineState);
+      if (this.retryTimer) clearInterval(this.retryTimer);
     });
   }
 
-  async login(): Promise<void> {
-    const code = normalizeAccessCode(this.accessCode);
-    if (!isValidAccessCode(code)) {
-      this.errorMsg.set('Revisa el código e inténtalo de nuevo.');
-      return;
-    }
-    this.accessCode = code;
-    this.isLoading.set(true);
-    await this.loadVoterContext();
-    this.isLoading.set(false);
+  ngOnInit(): void {
+    const subscription = this.route.queryParamMap.subscribe((params) => {
+      const assemblyId = params.get('assembly')?.trim() || '';
+      if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(assemblyId)) {
+        this.errorMsg.set('Abre el enlace de la votación o escanea el código QR de la asamblea.');
+        return;
+      }
+      if (this.assemblyId() === assemblyId && this.sessionReady()) return;
+      this.assemblyId.set(assemblyId);
+      this.sessionReady.set(false);
+      void this.loadVoterContext();
+    });
+    this.destroyRef.onDestroy(() => subscription.unsubscribe());
   }
 
-  async refreshVotingState(): Promise<void> {
-    if (!this.tokenData() || this.isCheckingVote()) return;
-    await this.loadVoterContext();
-  }
-
-  private async loadVoterContext(): Promise<void> {
+  async loadVoterContext(): Promise<void> {
+    if (!this.assemblyId() || this.isCheckingVote() || this.retryAfterSeconds() > 0) return;
     this.isCheckingVote.set(true);
     this.errorMsg.set('');
     try {
-      const context = await this.data.getVoterContext(normalizeAccessCode(this.accessCode));
-      if (context.status === 'invalid_code') {
-        this.tokenData.set(null);
+      const context = await this.data.getVoterContext(this.assemblyId());
+      if (context.status === 'assembly_closed') {
+        this.assemblyClosed.set(true);
         this.activeQuestion.set(null);
         this.hasVoted.set(false);
-        this.errorMsg.set('Código inválido. Verifica los caracteres e inténtalo de nuevo.');
+        this.sessionReady.set(true);
         return;
       }
-      if (context.status === 'assembly_closed') {
-        this.tokenData.set(null);
-        this.activeQuestion.set(null);
-        this.errorMsg.set('Esta asamblea ya está cerrada.');
-        return;
+      if (context.status === 'rate_limited') {
+        this.startRetryCooldown(context.retry_after_seconds ?? 60);
+        throw new VotingApiError('rate_limited', 429, true);
       }
-      if (!context.assembly_id) throw new Error('invalid_context');
+      if (context.status === 'assembly_not_found' || context.status === 'invalid_request') {
+        throw new VotingApiError('invalid_assembly', 400, false);
+      }
 
-      this.tokenData.set({ assembly_id: context.assembly_id });
+      this.assemblyClosed.set(false);
+      this.sessionReady.set(true);
       this.activeQuestion.set(context.question ?? null);
       const questionId = context.question?.id ?? null;
-      if (questionId !== this.lastQuestionId) {
+      const questionChanged = questionId !== this.lastQuestionId;
+      if (questionChanged) {
         this.selectedOptionId.set(null);
         this.requestId = null;
         this.isPendingConfirmation.set(false);
-        this.canRetryVote.set(false);
         this.voteConfirmedThisSession.set(false);
         this.lastQuestionId = questionId;
       }
-      this.hasVoted.set(Boolean(context.has_voted));
-      if (context.has_voted) {
-        this.isPendingConfirmation.set(false);
-        this.canRetryVote.set(false);
+
+      if (context.has_voted && context.question) {
+        const pending = this.readPendingVote(context.question.id);
+        if (pending) {
+          this.requestId = pending.requestId;
+          this.selectedOptionId.set(pending.optionId);
+          this.isPendingConfirmation.set(true);
+          this.hasVoted.set(false);
+          await this.submitVote(true);
+          return;
+        }
       }
-    } catch {
-      this.errorMsg.set('No se pudo consultar la votación. Revisa tu conexión e inténtalo de nuevo.');
+
+      this.hasVoted.set(Boolean(context.has_voted));
+      if (context.has_voted) this.clearPendingVote(questionId);
+
+      if (!context.question) {
+        this.selectedOptionId.set(null);
+        this.requestId = null;
+        this.isPendingConfirmation.set(false);
+        this.voteConfirmedThisSession.set(false);
+      } else if (!context.has_voted && !questionChanged) {
+        const pending = this.readPendingVote(context.question.id);
+        if (pending) {
+          this.requestId = pending.requestId;
+          this.selectedOptionId.set(pending.optionId);
+          this.isPendingConfirmation.set(true);
+        }
+      }
+    } catch (error) {
+      this.errorMsg.set(this.getErrorMessage(error));
+      if (!this.sessionReady()) this.activeQuestion.set(null);
     } finally {
       this.isCheckingVote.set(false);
     }
-  }
-
-  logout(): void {
-    this.tokenData.set(null);
-    this.activeQuestion.set(null);
-    this.accessCode = '';
-    this.hasVoted.set(false);
-    this.voteConfirmedThisSession.set(false);
-    this.selectedOptionId.set(null);
-    this.requestId = null;
-    this.lastQuestionId = null;
-    this.isPendingConfirmation.set(false);
-    this.canRetryVote.set(false);
-    this.errorMsg.set('');
   }
 
   selectOption(optionId: string): void {
     const allowed = this.activeQuestion()?.opciones.some((option) => option.id === optionId);
     if (!allowed || this.hasVoted() || this.isVoting() || this.isPendingConfirmation()) return;
     this.selectedOptionId.set(optionId);
+    this.requestId = null;
   }
 
   async submitVote(retrySameRequest = false): Promise<void> {
-    if (this.isVoting() || this.hasVoted()) return;
-
+    if (this.isVoting() || this.retryAfterSeconds() > 0 || (this.hasVoted() && !retrySameRequest)) return;
     const question = this.activeQuestion();
     const optionId = this.selectedOptionId();
-    if (!question || question.estado !== 'activa' || !this.tokenData() || !optionId) {
-      if (question?.estado !== 'activa') this.errorMsg.set('La votación está cerrada o no hay una pregunta activa.');
-      return;
-    }
-    if (retrySameRequest && (!this.isPendingConfirmation() || !this.requestId || !this.canRetryVote())) return;
+    if (!question || question.estado !== 'activa' || !this.sessionReady() || !optionId) return;
+    if (retrySameRequest && (!this.isPendingConfirmation() || !this.requestId)) return;
 
     this.isVoting.set(true);
     this.errorMsg.set('');
-    this.canRetryVote.set(false);
     this.requestId ??= crypto.randomUUID();
+    this.savePendingVote(question.id, { requestId: this.requestId, optionId });
 
     try {
-      const result = await this.data.castVote(
-        this.accessCode,
-        question.id,
-        optionId,
-        this.requestId,
-      );
-      this.handleVoteResult(result.status);
+      const result = await this.data.castVote(question.id, optionId, this.requestId);
+      switch (result.status) {
+        case 'accepted':
+        case 'already_confirmed':
+          this.markVoteConfirmed(question.id);
+          break;
+        case 'already_voted':
+          this.hasVoted.set(true);
+          this.voteConfirmedThisSession.set(false);
+          this.isPendingConfirmation.set(false);
+          this.clearPendingVote(question.id);
+          break;
+        case 'session_required':
+          this.isPendingConfirmation.set(false);
+          this.clearPendingVote(question.id);
+          this.errorMsg.set('No pudimos validar tu sesión. Vuelve a abrir el enlace de votación.');
+          break;
+        case 'voting_closed':
+          this.activeQuestion.set({ ...question, estado: 'cerrada' });
+          this.isPendingConfirmation.set(false);
+          this.clearPendingVote(question.id);
+          this.errorMsg.set('Esta votación ha finalizado.');
+          break;
+        case 'invalid_option':
+          this.isPendingConfirmation.set(false);
+          this.clearPendingVote(question.id);
+          this.errorMsg.set('La opción seleccionada ya no está disponible. Actualiza la votación.');
+          break;
+        case 'rate_limited':
+          this.isPendingConfirmation.set(true);
+          this.startRetryCooldown(result.retry_after_seconds ?? 60);
+          this.errorMsg.set('Espera un momento antes de volver a intentarlo.');
+          break;
+        default:
+          this.isPendingConfirmation.set(true);
+          this.errorMsg.set('No pudimos confirmar tu voto. Intenta nuevamente.');
+      }
     } catch (error) {
       const retryable = error instanceof VotingApiError && error.retryable;
-      this.isPendingConfirmation.set(true);
-      this.canRetryVote.set(retryable);
-      this.errorMsg.set('Se perdió la conexión antes de recibir confirmación. Verifica el estado antes de volver a enviar.');
+      this.isPendingConfirmation.set(retryable);
+      this.errorMsg.set(error instanceof VotingApiError && error.code === 'voter_session_required'
+        ? 'No pudimos validar tu sesión. Vuelve a abrir el enlace de votación.'
+        : 'No pudimos confirmar tu voto. Intenta nuevamente.');
     } finally {
       this.isVoting.set(false);
     }
   }
 
-  async verifyPendingVote(): Promise<void> {
-    const questionId = this.activeQuestion()?.id;
-    if (!questionId || !this.requestId || this.isVoting()) return;
-    this.isVoting.set(true);
-    this.errorMsg.set('');
-    try {
-      const confirmed = await this.data.verifyVote(this.accessCode, questionId, this.requestId);
-      if (confirmed) {
-        this.markVoteConfirmed();
-        return;
-      }
-
-      await this.loadVoterContext();
-      if (this.hasVoted()) {
-        this.markCredentialUsedWithoutRequestConfirmation();
-      } else if (this.activeQuestion()?.estado === 'activa') {
-        this.canRetryVote.set(true);
-        this.errorMsg.set('El servidor no encuentra una confirmación. Puedes reintentar el mismo envío.');
-      } else {
-        this.canRetryVote.set(false);
-        this.errorMsg.set('No hay confirmación y la votación ya se cerró. Contacta a la mesa de ayuda.');
-      }
-    } catch {
-      this.errorMsg.set('No se pudo verificar el estado. Revisa tu conexión y vuelve a intentarlo.');
-      this.canRetryVote.set(false);
-    } finally {
-      this.isVoting.set(false);
-    }
-  }
-
-  private handleVoteResult(status: string): void {
-    switch (status) {
-      case 'accepted':
-      case 'already_confirmed':
-        this.markVoteConfirmed();
-        break;
-      case 'already_voted':
-        this.markCredentialUsedWithoutRequestConfirmation();
-        break;
-      case 'invalid_code':
-        this.tokenData.set(null);
-        this.hasVoted.set(false);
-        this.errorMsg.set('El código no es válido. Contacta a la mesa de ayuda.');
-        break;
-      case 'voting_closed': {
-        this.isPendingConfirmation.set(false);
-        this.canRetryVote.set(false);
-        const question = this.activeQuestion();
-        if (question) this.activeQuestion.set({ ...question, estado: 'cerrada' });
-        this.selectedOptionId.set(null);
-        this.requestId = null;
-        this.errorMsg.set('La votación se cerró antes de aceptar el envío.');
-        break;
-      }
-      case 'invalid_option':
-        this.errorMsg.set('La opción ya no está disponible. Actualiza la votación.');
-        break;
-      default:
-        this.isPendingConfirmation.set(true);
-        this.errorMsg.set('No se pudo confirmar el estado del voto. Verifícalo antes de reenviar.');
-    }
-  }
-
-  private markVoteConfirmed(): void {
+  private markVoteConfirmed(questionId: string): void {
     this.hasVoted.set(true);
     this.voteConfirmedThisSession.set(true);
     this.isPendingConfirmation.set(false);
-    this.canRetryVote.set(false);
+    this.clearPendingVote(questionId);
     this.errorMsg.set('');
   }
 
-  private markCredentialUsedWithoutRequestConfirmation(): void {
-    this.hasVoted.set(true);
-    this.voteConfirmedThisSession.set(false);
-    this.isPendingConfirmation.set(false);
-    this.canRetryVote.set(false);
-    this.errorMsg.set('El código ya fue utilizado para esta pregunta. No se puede confirmar si corresponde a este envío.');
+  private savePendingVote(questionId: string, vote: PendingVote): void {
+    try {
+      localStorage.setItem(this.pendingVoteKey(questionId), JSON.stringify(vote));
+    } catch {
+      // Server-side uniqueness still prevents a duplicate if storage is unavailable.
+    }
+  }
+
+  private readPendingVote(questionId: string): PendingVote | null {
+    try {
+      const raw = localStorage.getItem(this.pendingVoteKey(questionId));
+      if (!raw) return null;
+      const value = JSON.parse(raw) as Partial<PendingVote>;
+      if (!value.requestId || !value.optionId || !/^[\da-f-]{36}$/i.test(value.requestId)) return null;
+      return { requestId: value.requestId, optionId: value.optionId };
+    } catch {
+      return null;
+    }
+  }
+
+  private clearPendingVote(questionId: string | null): void {
+    if (!questionId) return;
+    try {
+      localStorage.removeItem(this.pendingVoteKey(questionId));
+    } catch {
+      // Ignore unavailable browser storage.
+    }
+  }
+
+  private pendingVoteKey(questionId: string): string {
+    return `zathcor:pending-vote:${this.assemblyId()}:${questionId}`;
+  }
+
+  private startRetryCooldown(seconds: number): void {
+    if (this.retryTimer) clearInterval(this.retryTimer);
+    this.retryAfterSeconds.set(Math.max(1, Math.min(60, Math.ceil(seconds))));
+    this.retryTimer = setInterval(() => {
+      const remaining = this.retryAfterSeconds() - 1;
+      this.retryAfterSeconds.set(Math.max(remaining, 0));
+      if (remaining <= 0 && this.retryTimer) {
+        clearInterval(this.retryTimer);
+        this.retryTimer = null;
+      }
+    }, 1000);
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof VotingApiError && error.code === 'rate_limited') {
+      return 'Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.';
+    }
+    if (error instanceof VotingApiError && error.code === 'invalid_assembly') {
+      return 'No encontramos esta asamblea. Escanea el código QR correcto.';
+    }
+    return 'No se pudo consultar la votación. Revisa tu conexión e inténtalo de nuevo.';
   }
 
   getButtonClass(index: number, optionId: string): string {

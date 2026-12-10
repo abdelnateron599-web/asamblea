@@ -10,6 +10,7 @@
 !/.env.example
 /public/runtime-config.js
 /scripts/load-codes.json
+/.load-test-artifacts
 /playwright-report
 /test-results
 

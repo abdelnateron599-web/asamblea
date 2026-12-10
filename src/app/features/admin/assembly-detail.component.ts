@@ -5,7 +5,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DataService, TallySnapshot } from '../../core/services/data.service';
-import { isValidAccessCode } from '../../core/utils/access-code';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -34,18 +33,6 @@ import autoTable from 'jspdf-autotable';
               </ng-template>
 
               <div class="flex items-center gap-6 text-sm text-gray-600">
-                <span class="flex items-center gap-1">
-                  <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                  </svg>
-                  Votos registrados: <strong class="text-gray-900 ml-1">{{ tallySnapshot()?.total_votes ?? 0 }}</strong>
-                </span>
-                <span class="flex items-center gap-1">
-                  <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
-                  </svg>
-                  Tokens Generados: <strong class="text-gray-900 ml-1">{{ tokensCount() }}</strong>
-                </span>
                 <button type="button" (click)="refreshTallySnapshot()" [disabled]="tallyLoading()"
                   class="text-primary hover:underline disabled:opacity-50" aria-label="Actualizar resumen de votos">
                   {{ tallyLoading() ? 'Actualizando…' : 'Actualizar resumen' }}
@@ -58,8 +45,8 @@ import autoTable from 'jspdf-autotable';
                   [disabled]="tallyLoading() || isUpdatingLiveResults()"
                   (change)="toggleLiveResults($event)" />
                 <span>
-                  <span class="block font-medium">Mostrar resultados por opciÃ³n durante la votaciÃ³n</span>
-                  <span class="block text-xs text-gray-500">Desactivado por defecto; mientras estÃ© apagado, la pantalla muestra solo participaciÃ³n.</span>
+                  <span class="block font-medium">Mostrar resultados por opción durante la votación</span>
+                  <span class="block text-xs text-gray-500">Desactivado por defecto; mientras esté apagado, la pantalla muestra solo participación.</span>
                 </span>
               </label>
             </div>
@@ -101,9 +88,9 @@ import autoTable from 'jspdf-autotable';
         <!-- END: Assembly Header Info -->
 
         <!-- BEGIN: Dashboard Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" data-purpose="dashboard-layout">
+        <div class="grid grid-cols-1 gap-6" data-purpose="dashboard-layout">
           <!-- BEGIN: Questions Management Column (Spans 2 cols on lg screens) -->
-          <div class="lg:col-span-2 flex flex-col gap-4">
+          <div class="flex flex-col gap-4">
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
               
               <!-- Header -->
@@ -230,42 +217,7 @@ import autoTable from 'jspdf-autotable';
           </div>
           <!-- END: Questions Management Column -->
 
-          <!-- BEGIN: Access & Tools Column -->
-          <div class="flex flex-col gap-6">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <h2 class="text-lg font-semibold text-gray-800 mb-4 border-b border-gray-100 pb-2">Accesos y Asistentes</h2>
-              
-              <div class="bg-blue-50/50 rounded-lg p-5 text-center mb-6 border border-blue-100">
-                <h3 class="text-lg font-medium text-blue-900 mb-1">Panel de Control de Accesos</h3>
-                <p class="text-sm text-blue-700/80">Gestiona los tokens de entrada a la asamblea.</p>
-              </div>
-              
-              <div class="flex flex-col gap-3">
-                <button *ngIf="assembly()?.estado !== 'cerrada'" (click)="generateTokens()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100/80 hover:bg-gray-200 rounded-lg transition-colors border border-gray-200">
-                  <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                  Generar Tokens
-                </button>
-                <button *ngIf="assembly()?.estado !== 'cerrada'" (click)="importTokens()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100/80 hover:bg-gray-200 rounded-lg transition-colors border border-gray-200">
-                  <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                  Importar Tokens
-                </button>
-                <button (click)="loadTokensList()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100/80 hover:bg-gray-200 rounded-lg transition-colors border border-gray-200">
-                  <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
-                  Ver códigos de esta sesión
-                </button>
-                <hr class="my-2 border-gray-100" *ngIf="tokensCount() > 0 && assembly()?.estado !== 'cerrada'"/>
-                <button *ngIf="tokensCount() > 0 && assembly()?.estado !== 'cerrada'" (click)="deleteAllTokens()" class="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors border border-red-100">
-                  <svg class="w-4 h-4 mr-2 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                  Revocar códigos sin usar
-                </button>
-              </div>
-              
-              <p class="text-xs text-center text-gray-500 mt-6">
-                Los asistentes usan estos códigos para acceder de forma anónima.
-              </p>
-            </div>
-          </div>
-          <!-- END: Access & Tools Column -->
+
         </div>
         <!-- END: Dashboard Grid -->
 
@@ -280,54 +232,6 @@ import autoTable from 'jspdf-autotable';
               </button>
               <button (click)="modal.confirm()" [ngClass]="modal.isDanger() ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-primary text-white hover:bg-blue-700'" class="px-4 py-2 text-sm font-medium rounded-lg shadow-sm transition-colors">
                 {{ modal.confirmText() }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Modal de Tokens (Generar, Ver e Importar) -->
-        <div *ngIf="tokenModal.isVisible()" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm animate-fade-in">
-          <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-lg border border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900 mb-2">
-              {{ tokenModal.mode() === 'generate' ? 'Generar Tokens' : (tokenModal.mode() === 'import' ? 'Importar Tokens' : 'Lista de Tokens') }}
-            </h3>
-            
-            <div *ngIf="tokenModal.mode() === 'generate'">
-              <p class="text-sm text-gray-600 mb-4">¿Cuántos códigos de acceso únicos deseas generar automáticamente?</p>
-              <input type="number" [(ngModel)]="tokenAmount" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-6 text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none" placeholder="Ej: 50" min="1" max="1000">
-            </div>
-
-            <div *ngIf="tokenModal.mode() === 'import'">
-              <p class="text-sm text-gray-600 mb-2">Pega códigos de cuatro cifras, uno por línea.</p>
-              <textarea [(ngModel)]="tokenImportText" rows="6" class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 mb-4 font-mono text-sm text-gray-900 focus:border-primary focus:ring-1 focus:ring-primary outline-none resize-none" placeholder="0042&#10;0187&#10;9021"></textarea>
-            </div>
-
-            <div *ngIf="tokenModal.mode() === 'view'">
-              <p class="text-sm text-gray-600 mb-4">Códigos generados para acceso:</p>
-              <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-60 overflow-y-auto mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                <span *ngFor="let token of tokensArray()" class="font-mono text-xs font-bold bg-white text-gray-800 px-2 py-1.5 rounded-md text-center border border-gray-300 shadow-sm">
-                  {{ token }}
-                </span>
-              </div>
-            </div>
-
-            <div class="flex justify-end gap-3">
-              <button (click)="tokenModal.close()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-                Cerrar
-              </button>
-              <button *ngIf="tokenModal.mode() === 'generate'" (click)="generateTokensConfirm()" class="px-4 py-2 text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg shadow-sm transition-colors">
-                Generar
-              </button>
-              <button *ngIf="tokenModal.mode() === 'import'" (click)="importTokensConfirm()" class="px-4 py-2 text-sm font-medium bg-primary text-white hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
-                Guardar Tokens
-              </button>
-              <button *ngIf="tokenModal.mode() === 'view'" (click)="exportTokensExcel()" class="px-4 py-2 text-sm font-medium border border-gray-300 text-primary hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-1">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                Excel
-              </button>
-              <button *ngIf="tokenModal.mode() === 'view'" (click)="copyTokens()" class="px-4 py-2 text-sm font-medium bg-primary text-white hover:bg-blue-700 rounded-lg shadow-sm transition-colors flex items-center gap-1">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                Copiar
               </button>
             </div>
           </div>
@@ -348,7 +252,6 @@ export class AssemblyDetailComponent implements OnInit {
   assemblyId = '';
   assembly = signal<any>(null);
   questions = signal<any[]>([]);
-  tokensCount = signal<number>(0);
   tallySnapshot = signal<TallySnapshot | null>(null);
   tallyLoading = signal(false);
   tallyError = signal('');
@@ -359,7 +262,6 @@ export class AssemblyDetailComponent implements OnInit {
     if (this.assemblyId) {
       this.loadAssemblyDetails();
       this.loadQuestions();
-      this.countTokens();
       this.refreshTallySnapshot();
     }
   }
@@ -390,14 +292,6 @@ export class AssemblyDetailComponent implements OnInit {
     this.questions.set(data || []);
   }
 
-  async countTokens() {
-    try {
-      this.tokensCount.set(await this.data.countVotingCredentials(this.assemblyId));
-    } catch {
-      this.tokensCount.set(0);
-    }
-  }
-
   async refreshTallySnapshot() {
     if (this.tallyLoading()) return;
     this.tallyLoading.set(true);
@@ -420,7 +314,7 @@ export class AssemblyDetailComponent implements OnInit {
       await this.refreshTallySnapshot();
     } catch {
       checkbox.checked = previous;
-      this.modal.showAlert('No se guardÃ³ el ajuste', 'No se pudo actualizar la visibilidad. El servidor conserva el ajuste anterior.');
+      this.modal.showAlert('No se guardó el ajuste', 'No se pudo actualizar la visibilidad. El servidor conserva el ajuste anterior.');
     } finally {
       this.isUpdatingLiveResults.set(false);
     }
@@ -511,15 +405,6 @@ export class AssemblyDetailComponent implements OnInit {
     }
   };
 
-  tokenAmount = 50;
-  tokenImportText = '';
-  tokensArray = signal<string[]>([]);
-  tokenList = signal<string>('');
-  tokenModal = {
-    isVisible: signal(false),
-    mode: signal<'generate'|'view'|'import'>('generate'),
-    close: () => this.tokenModal.isVisible.set(false)
-  };
   skeletonItems = [1, 2];
 
 
@@ -619,112 +504,6 @@ export class AssemblyDetailComponent implements OnInit {
     );
   }
 
-  importTokens() {
-    this.tokenImportText = '';
-    this.tokenModal.mode.set('import');
-    this.tokenModal.isVisible.set(true);
-  }
-
-
-  async importTokensConfirm() {
-    const importedCodes = [...new Set(this.tokenImportText.split(/\r?\n/).map((value) => value.trim().toUpperCase()).filter(Boolean))];
-    if (importedCodes.length === 0 || importedCodes.length > 1000 || importedCodes.some((code) => !isValidAccessCode(code))) {
-      this.modal.showAlert('Códigos no válidos', 'Usa entre 1 y 1000 códigos únicos de cuatro cifras.');
-      return;
-    }
-    try {
-      const acceptedCodes = await this.data.importVotingCodes(this.assemblyId, importedCodes);
-      if (acceptedCodes.length === 0) {
-        this.modal.showAlert('Aviso', 'Los códigos ya estaban registrados. No se hicieron cambios.');
-        return;
-      }
-      await this.countTokens();
-      this.showIssuedCodes(acceptedCodes);
-    } catch {
-      this.modal.showAlert('Error', 'No se pudieron importar los códigos. No vuelvas a generarlos sin comprobar el contador.');
-    }
-  }
-
-  generateTokens() {
-    this.tokenAmount = 50; // valor por defecto
-    this.tokenModal.mode.set('generate');
-    this.tokenModal.isVisible.set(true);
-  }
-
-
-  async generateTokensConfirm() {
-    const quantity = Number(this.tokenAmount);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
-      this.modal.showAlert('Cantidad no válida', 'Ingresa un número entre 1 y 1000.');
-      return;
-    }
-    try {
-      const issuedCodes = await this.data.issueVotingCodes(this.assemblyId, quantity);
-      await this.countTokens();
-      this.showIssuedCodes(issuedCodes);
-    } catch {
-      this.modal.showAlert('Error', 'No se pudieron generar los códigos. Comprueba el contador antes de volver a intentarlo.');
-    }
-  }
-
-  private showIssuedCodes(codes: string[]) {
-    this.tokensArray.set(codes);
-    this.tokenList.set(codes.join('\n'));
-    this.tokenModal.mode.set('view');
-    this.tokenModal.isVisible.set(true);
-  }
-
-
-  async loadTokensList() {
-    if (this.tokensArray().length === 0) {
-      this.modal.showAlert('Códigos protegidos', 'Los códigos solo se muestran una vez al generarlos o importarlos. No se pueden recuperar de la base de datos.');
-      return;
-    }
-    this.tokenList.set(this.tokensArray().join('\n'));
-    this.tokenModal.mode.set('view');
-    this.tokenModal.isVisible.set(true);
-  }
-
-
-  async exportTokensExcel() {
-    if (this.tokensArray().length === 0) {
-      this.modal.showAlert('Sin códigos', 'No hay códigos nuevos en esta sesión para exportar.');
-      return;
-    }
-    const { downloadCsvFile } = await import('../../core/utils/csv');
-    const safeName = this.assembly()?.name || 'Asamblea';
-    downloadCsvFile('Codigos_' + safeName + '.csv', ['Código de acceso'], this.tokensArray().map((code) => [code]));
-  }
-
-  async copyTokens() {
-    try {
-      await navigator.clipboard.writeText(this.tokenList());
-      this.modal.showAlert('Copiado', 'Los tokens han sido copiados al portapapeles.');
-    } catch(e) {
-      this.modal.showAlert('Error', 'No se pudo copiar automáticamente. Por favor, selecciona y copia el texto manualmente.');
-    }
-  }
-
-
-  deleteAllTokens() {
-    this.modal.showConfirm(
-      'Revocar códigos sin usar',
-      'Se revocarán únicamente códigos que aún no hayan sido utilizados. Los derechos consumidos y los votos existentes se conservan.',
-      'Revocar sin usar',
-      true,
-      async () => {
-        try {
-          const revoked = await this.data.revokeUnusedVotingCodes(this.assemblyId);
-          await this.countTokens();
-          this.modal.showAlert('Códigos revocados', 'Se revocaron ' + revoked + ' códigos sin usar. Los votos no se modificaron.');
-        } catch {
-          this.modal.showAlert('Error', 'No se pudieron revocar los códigos sin usar. No se modificaron los votos.');
-        }
-      },
-    );
-  }
-
-
   async exportDetailedExcel() {
     try {
       const results = await this.data.getAssemblyResults(this.assemblyId);
@@ -744,7 +523,7 @@ export class AssemblyDetailComponent implements OnInit {
         rows,
       );
     } catch {
-      this.modal.showAlert('Error', 'No se pudo generar el reporte agregado. No se incluyeron códigos ni votos individuales.');
+      this.modal.showAlert('Error', 'No se pudo generar el reporte agregado. No se incluyeron identificadores ni votos individuales.');
     }
   }
 
@@ -770,11 +549,10 @@ export class AssemblyDetailComponent implements OnInit {
       doc.setFontSize(11);
       doc.text('Asamblea: ' + assemblyName, 14, 35);
       doc.text('Fecha de emisión: ' + dateStr + ' ' + timeStr, 14, 42);
-      doc.text('Códigos habilitados: ' + this.tokensCount(), 14, 49);
-      doc.text('Los conteos no aplican por sí solos reglas de cuórum o mayoría.', 14, 56);
-      doc.line(14, 61, 196, 61);
+      doc.text('Los conteos no aplican por sí solos reglas de cuórum o mayoría.', 14, 49);
+      doc.line(14, 54, 196, 54);
 
-      let startY = 72;
+      let startY = 64;
       for (const question of this.questions()) {
         if (startY > 235) {
           doc.addPage();

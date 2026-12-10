@@ -14,5 +14,5 @@ export const environment = {
   production: true,
   supabaseUrl: runtimeConfig?.supabaseUrl ?? '',
   supabaseAnonKey: runtimeConfig?.supabaseAnonKey ?? '',
-  summaryPollIntervalMs: runtimeConfig?.summaryPollIntervalMs ?? 2_000,
+  summaryPollIntervalMs: runtimeConfig?.summaryPollIntervalMs ?? 1_000,
 };

@@ -313,7 +313,7 @@ export class DashboardComponent implements OnInit {
       await this.data.deleteAssembly(id);
       await this.loadAssemblies();
     } catch {
-      this.alertMsg.set('No se eliminó la asamblea. Puede conservar preguntas, códigos consumidos o votos; los registros se mantienen.');
+      this.alertMsg.set('No se eliminó la asamblea. Puede conservar preguntas o votos; los registros se mantienen.');
     } finally {
       this.isLoading.set(false);
     }

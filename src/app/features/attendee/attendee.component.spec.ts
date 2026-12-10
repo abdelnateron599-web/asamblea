@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AttendeeComponent } from './attendee.component';
 import { DataService, VotingApiError } from '../../core/services/data.service';
 
+const assemblyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const question = {
   id: '11111111-1111-4111-8111-111111111111',
   enunciado: '¿Aprueba la propuesta?',
@@ -14,109 +17,122 @@ const question = {
 };
 
 function readyContext(hasVoted = false) {
-  return { status: 'ready' as const, assembly_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', question, has_voted: hasVoted };
+  return { status: 'ready' as const, assembly_id: assemblyId, question, has_voted: hasVoted };
 }
 
-describe('AttendeeComponent', () => {
-  it('shows success only after the voting API confirms persistence', async () => {
+function configure(api: Pick<DataService, 'getVoterContext' | 'castVote'>) {
+  TestBed.configureTestingModule({
+    imports: [AttendeeComponent],
+    providers: [
+      { provide: DataService, useValue: api },
+      { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ assembly: assemblyId })) } },
+    ],
+  });
+}
+
+async function createFixture() {
+  const fixture = TestBed.createComponent(AttendeeComponent);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return fixture;
+}
+
+describe('AttendeeComponent anonymous voting flow', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('enters from the assembly link without a voter code and confirms only after persistence', async () => {
     const api = {
       getVoterContext: vi.fn().mockResolvedValue(readyContext()),
       castVote: vi.fn().mockResolvedValue({ status: 'accepted' }),
-      verifyVote: vi.fn().mockResolvedValue(false),
     };
-    TestBed.configureTestingModule({
-      imports: [AttendeeComponent],
-      providers: [{ provide: DataService, useValue: api }],
-    });
-    const fixture = TestBed.createComponent(AttendeeComponent);
+    configure(api);
+    const fixture = await createFixture();
     const component = fixture.componentInstance;
-    component.accessCode = '0042';
-    await component.login();
-    component.selectOption(question.opciones[0].id);
+    expect(api.getVoterContext).toHaveBeenCalledWith(assemblyId);
+    expect((fixture.nativeElement as HTMLElement).querySelector('input')).toBeNull();
 
+    component.selectOption(question.opciones[0].id);
     await component.submitVote();
 
     expect(api.castVote).toHaveBeenCalledTimes(1);
     expect(component.voteConfirmedThisSession()).toBe(true);
     expect(component.isPendingConfirmation()).toBe(false);
+    fixture.destroy();
   });
 
-  it('keeps a lost response pending and does not assert success when verification is false', async () => {
+  it('keeps a timeout pending and stores the same idempotency key across reloads', async () => {
     const api = {
-      getVoterContext: vi.fn().mockResolvedValue(readyContext()),
-      castVote: vi.fn().mockRejectedValue(new VotingApiError('connection_unavailable', 0, true)),
-      verifyVote: vi.fn().mockResolvedValue(false),
+      getVoterContext: vi.fn().mockResolvedValueOnce(readyContext()).mockResolvedValueOnce(readyContext(true)),
+      castVote: vi.fn()
+        .mockRejectedValueOnce(new VotingApiError('connection_unavailable', 0, true))
+        .mockResolvedValueOnce({ status: 'already_confirmed' }),
     };
-    TestBed.configureTestingModule({
-      imports: [AttendeeComponent],
-      providers: [{ provide: DataService, useValue: api }],
-    });
-    const fixture = TestBed.createComponent(AttendeeComponent);
-    const component = fixture.componentInstance;
-    component.accessCode = '0042';
-    await component.login();
-    component.selectOption(question.opciones[0].id);
-    await component.submitVote();
+    configure(api);
+    const firstFixture = await createFixture();
+    const first = firstFixture.componentInstance;
+    first.selectOption(question.opciones[0].id);
+    await first.submitVote();
+    expect(first.isPendingConfirmation()).toBe(true);
+    expect(first.voteConfirmedThisSession()).toBe(false);
+    const firstRequestId = api.castVote.mock.calls[0][2];
+    firstFixture.destroy();
 
-    expect(component.isPendingConfirmation()).toBe(true);
-    expect(component.voteConfirmedThisSession()).toBe(false);
-    await component.verifyPendingVote();
-    expect(component.isPendingConfirmation()).toBe(true);
-    expect(component.voteConfirmedThisSession()).toBe(false);
-    expect(component.canRetryVote()).toBe(true);
+    const reopenedFixture = await createFixture();
+    const reopened = reopenedFixture.componentInstance;
+    expect(api.castVote).toHaveBeenCalledTimes(2);
+    expect(api.castVote.mock.calls[1][2]).toBe(firstRequestId);
+    expect(reopened.voteConfirmedThisSession()).toBe(true);
+    expect(reopened.isPendingConfirmation()).toBe(false);
+    reopenedFixture.destroy();
   });
 
-  it('does not count a second tab response as confirmation of this request', async () => {
+  it('reports a prior vote without claiming that this request was confirmed', async () => {
     const api = {
       getVoterContext: vi.fn().mockResolvedValue(readyContext()),
       castVote: vi.fn().mockResolvedValue({ status: 'already_voted' }),
-      verifyVote: vi.fn().mockResolvedValue(false),
     };
-    TestBed.configureTestingModule({
-      imports: [AttendeeComponent],
-      providers: [{ provide: DataService, useValue: api }],
-    });
-    const fixture = TestBed.createComponent(AttendeeComponent);
+    configure(api);
+    const fixture = await createFixture();
     const component = fixture.componentInstance;
-    component.accessCode = '0042';
-    await component.login();
     component.selectOption(question.opciones[0].id);
     await component.submitVote();
 
     expect(component.hasVoted()).toBe(true);
     expect(component.voteConfirmedThisSession()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ya participaste en esta votación.');
+    fixture.destroy();
+  });
+
+  it('asks the participant to reopen the link if the cookie session is rejected', async () => {
+    const api = {
+      getVoterContext: vi.fn().mockResolvedValue(readyContext()),
+      castVote: vi.fn().mockResolvedValue({ status: 'session_required' }),
+    };
+    configure(api);
+    const fixture = await createFixture();
+    const component = fixture.componentInstance;
+    component.selectOption(question.opciones[0].id);
+    await component.submitVote();
+    fixture.detectChanges();
+
+    expect(component.voteConfirmedThisSession()).toBe(false);
     expect(component.isPendingConfirmation()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No pudimos validar tu sesión.');
+    fixture.destroy();
   });
 
-  it('rejects a three-digit code before contacting the voting API', async () => {
-    const api = { getVoterContext: vi.fn() };
-    TestBed.configureTestingModule({
-      imports: [AttendeeComponent],
-      providers: [{ provide: DataService, useValue: api }],
-    });
-    const fixture = TestBed.createComponent(AttendeeComponent);
-    const component = fixture.componentInstance;
-    component.accessCode = '042';
-
-    await component.login();
-
-    expect(api.getVoterContext).not.toHaveBeenCalled();
-    expect(component.errorMsg()).toBeTruthy();
-  });
-
-  it('rejects previously issued long codes before contacting the voting API', async () => {
-    const api = { getVoterContext: vi.fn() };
-    TestBed.configureTestingModule({
-      imports: [AttendeeComponent],
-      providers: [{ provide: DataService, useValue: api }],
-    });
-    const fixture = TestBed.createComponent(AttendeeComponent);
-    const component = fixture.componentInstance;
-    component.accessCode = 'AB12CD34EF56GH789012';
-
-    await component.login();
-
-    expect(api.getVoterContext).not.toHaveBeenCalled();
-    expect(component.errorMsg()).toBeTruthy();
+  it('shows a closed assembly without displaying the waiting state', async () => {
+    const api = {
+      getVoterContext: vi.fn().mockResolvedValue({ status: 'assembly_closed' }),
+      castVote: vi.fn(),
+    };
+    configure(api);
+    const fixture = await createFixture();
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).toContain('La asamblea ha finalizado');
+    expect(text).not.toContain('Esperando votación');
+    fixture.destroy();
   });
 });

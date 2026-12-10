@@ -57,12 +57,7 @@ import { environment } from '../../../environments/environment';
               <span class="w-3 h-3 rounded-full bg-error pulse-indicator shadow-[0_0_8px_rgba(186,26,26,0.6)]"></span>
               <span class="font-body-lg text-body-lg text-on-surface-variant">La votación está en curso</span>
             </div>
-            <span *ngIf="eligibleCount() > 0; else noEligibleCodes" class="mt-3 text-sm text-on-surface-variant">
-              {{ totalVotes() }} de {{ eligibleCount() }} códigos habilitados · {{ participationPercentage() | number:'1.0-1' }}%
-            </span>
-            <ng-template #noEligibleCodes>
-              <span class="mt-3 text-sm text-on-surface-variant">No hay códigos de cuatro cifras habilitados</span>
-            </ng-template>
+            <span class="mt-3 text-sm text-on-surface-variant">{{ totalVotes() }} votos registrados</span>
           </div>
 
           <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full text-center mb-section-gap animate-fade-in">
@@ -124,7 +119,6 @@ export class DisplayComponent implements OnInit {
   snapshot = signal<TallySnapshot | null>(null);
   activeQuestion = computed(() => this.snapshot()?.question ?? null);
   totalVotes = computed(() => this.snapshot()?.total_votes ?? 0);
-  eligibleCount = computed(() => this.snapshot()?.eligible_count ?? 0);
   results = computed(() => this.snapshot()?.results ?? []);
   displayVotes = signal<number>(0);
   qrCodeDataUrl = signal('');
@@ -240,8 +234,9 @@ export class DisplayComponent implements OnInit {
 
   private async generateQR(): Promise<void> {
     try {
-      const url = new URL('/attendee', window.location.origin).toString();
-      this.qrCodeDataUrl.set(await QRCode.toDataURL(url, {
+      const url = new URL('/attendee', window.location.origin);
+      url.searchParams.set('assembly', this.assemblyId() || '');
+      this.qrCodeDataUrl.set(await QRCode.toDataURL(url.toString(), {
         width: 400,
         margin: 2,
         color: { dark: '#001b3d', light: '#ffffff' },
@@ -249,11 +244,6 @@ export class DisplayComponent implements OnInit {
     } catch {
       this.qrCodeDataUrl.set('');
     }
-  }
-
-  participationPercentage(): number {
-    const eligible = this.eligibleCount();
-    return eligible > 0 ? Math.min(100, (this.totalVotes() / eligible) * 100) : 0;
   }
 
   getOptionCount(optionId: string): number {
