@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { Router } from '@angular/router';
-import { DataService } from '../../core/services/data.service';
+import { DataService, VotingApiError } from '../../core/services/data.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -135,8 +135,13 @@ import { DataService } from '../../core/services/data.service';
                   </td>
                   <td class="py-4 px-4 flex items-center justify-between gap-4">
                     <span class="font-body-md text-body-md text-primary font-medium hover:underline">Ver detalles</span>
-                    <button (click)="$event.stopPropagation(); deleteAssembly(asm.id)" class="text-on-surface-variant hover:text-error transition-colors p-2 rounded-full hover:bg-error-container" title="Eliminar Asamblea">
-                      <span class="material-symbols-outlined text-[20px]">delete</span>
+                    <button type="button" (click)="$event.stopPropagation(); deleteAssembly(asm.id, asm.name)"
+                      [disabled]="deletingAssemblyId() === asm.id"
+                      [attr.aria-label]="'Eliminar asamblea ' + asm.name"
+                      class="text-on-surface-variant hover:text-error transition-colors p-2 rounded-full hover:bg-error-container disabled:opacity-50"
+                      title="Eliminar Asamblea">
+                      <span *ngIf="deletingAssemblyId() === asm.id; else deleteIcon" class="material-symbols-outlined animate-spin text-[20px]" aria-hidden="true">progress_activity</span>
+                      <ng-template #deleteIcon><span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete</span></ng-template>
                     </button>
                   </td>
                 </tr>
@@ -190,6 +195,7 @@ export class DashboardComponent implements OnInit {
 
   assemblies = signal<any[]>([]);
   isLoading = signal(true);
+  deletingAssemblyId = signal<string | null>(null);
 
   // Estados del modal
   isCreating = signal(false);
@@ -306,16 +312,23 @@ export class DashboardComponent implements OnInit {
   }
 
 
-  async deleteAssembly(id: string) {
-    if (!confirm('Solo se pueden eliminar asambleas sin preguntas con votos ni papeletas. Los votos existentes se conservan. ¿Deseas continuar?')) return;
-    this.isLoading.set(true);
+  async deleteAssembly(id: string, name: string) {
+    if (this.deletingAssemblyId()) return;
+    if (!confirm(`¿Eliminar "${name}"? Solo se pueden eliminar asambleas sin votos; los registros con votos se conservan.`)) return;
+    this.deletingAssemblyId.set(id);
     try {
       await this.data.deleteAssembly(id);
-      await this.loadAssemblies();
-    } catch {
-      this.alertMsg.set('No se eliminó la asamblea. Puede conservar preguntas o votos; los registros se mantienen.');
+      this.assemblies.update((assemblies) => assemblies.filter((assembly) => assembly.id !== id));
+    } catch (error) {
+      if (error instanceof VotingApiError && error.code === 'ASSEMBLY_HAS_VOTES') {
+        this.alertMsg.set('Esta asamblea tiene votos registrados y se conserva para proteger el historial.');
+      } else if (error instanceof VotingApiError && error.code === 'ASSEMBLY_NOT_FOUND') {
+        this.alertMsg.set('La asamblea ya no existe. Actualiza el panel para sincronizar la lista.');
+      } else {
+        this.alertMsg.set('No se pudo eliminar la asamblea. Verifica la conexión y que la migración de borrado esté aplicada en Supabase.');
+      }
     } finally {
-      this.isLoading.set(false);
+      this.deletingAssemblyId.set(null);
     }
   }
 

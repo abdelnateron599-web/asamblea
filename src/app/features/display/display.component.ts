@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untrac
 import { ActivatedRoute } from '@angular/router';
 import * as QRCode from 'qrcode';
 import { DataService, TallySnapshot } from '../../core/services/data.service';
+import { getVotingOptionKind } from '../../core/utils/voting-options';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -10,7 +11,7 @@ import { environment } from '../../../environments/environment';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="min-h-screen bg-surface-bright mesh-bg flex flex-col font-body-md text-body-md text-on-surface antialiased overflow-hidden">
+    <div class="min-h-screen bg-surface-bright mesh-bg flex flex-col font-body-md text-body-md text-on-surface antialiased overflow-x-hidden">
       <div *ngIf="snapshotStale()" class="px-4 py-2 text-center bg-error-container text-error text-sm font-semibold" role="status" aria-live="polite">
         {{ refreshError() || 'Datos desactualizados' }}
       </div>
@@ -43,8 +44,11 @@ import { environment } from '../../../environments/environment';
           </p>
         </div>
 
-        <main *ngIf="activeQuestion()" class="flex-1 flex flex-col justify-start items-center px-section-gap w-full max-w-[1400px] mx-auto pb-section-gap pt-12 md:pt-16 slide-up-fade">
-          <div class="w-full max-w-5xl text-center mb-8">
+        <main *ngIf="activeQuestion()" class="flex-1 w-full"
+          [ngClass]="activeQuestion()?.estado === 'cerrada'
+            ? 'flex min-h-0 flex-col'
+            : 'flex flex-col justify-start items-center px-section-gap max-w-[1400px] mx-auto pb-section-gap pt-12 md:pt-16 slide-up-fade'">
+          <div *ngIf="activeQuestion()?.estado === 'activa'" class="w-full max-w-5xl text-center mb-8">
             <span class="font-label-md text-label-md text-primary uppercase tracking-widest mb-stack-md block">Pregunta de votación</span>
             <h1 class="font-display-lg text-display-lg text-on-surface leading-tight text-balance">{{ activeQuestion()?.enunciado }}</h1>
           </div>
@@ -57,31 +61,74 @@ import { environment } from '../../../environments/environment';
               <span class="w-3 h-3 rounded-full bg-error pulse-indicator shadow-[0_0_8px_rgba(186,26,26,0.6)]"></span>
               <span class="font-body-lg text-body-lg text-on-surface-variant">La votación está en curso</span>
             </div>
-            <span class="mt-3 text-sm text-on-surface-variant">{{ totalVotes() }} votos registrados</span>
           </div>
 
-          <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full text-center mb-section-gap animate-fade-in">
-            <span class="font-label-md text-label-md text-on-surface-variant mb-base block">Total de votos registrados</span>
-            <span class="font-display-lg text-[120px] md:text-[180px] text-primary leading-none font-bold block">{{ displayVotes() }}</span>
-          </div>
-          <div *ngIf="activeQuestion()?.estado === 'cerrada'" class="w-full max-w-5xl flex flex-col gap-stack-lg animate-fade-in">
-            <div *ngFor="let opcion of activeQuestion()?.opciones; let i = index" class="w-full group mt-stack-md">
-              <div class="flex justify-between items-end mb-stack-sm px-2">
-                <h2 class="font-headline-lg text-headline-lg text-on-surface flex items-center gap-stack-sm">
-                  <span class="material-symbols-outlined" [ngClass]="getIconColor(i)" style="font-variation-settings: 'FILL' 1;">{{ getIconName(i) }}</span>
-                  {{ opcion.texto_opcion }}
-                </h2>
-                <div class="text-right">
-                  <span class="font-headline-lg text-headline-lg text-on-surface">{{ getOptionCount(opcion.id) }} votos</span>
-                  <span class="font-headline-md text-headline-md text-on-surface-variant ml-2">{{ getOptionPercentage(opcion.id) | number:'1.0-1' }}%</span>
+          <section *ngIf="activeQuestion()?.estado === 'cerrada' && activeQuestion() as finalQuestion"
+            class="flex-1 w-full max-w-[1680px] mx-auto flex flex-col gap-8 lg:gap-10 px-5 sm:px-8 lg:px-12 py-8 lg:py-10"
+            aria-labelledby="final-question-title">
+            <header class="w-full max-w-[1500px] mx-auto flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div class="max-w-5xl">
+                <span class="font-label-md text-label-md text-primary uppercase tracking-widest mb-3 block">Resultados finales</span>
+                <h1 id="final-question-title" class="font-display-lg text-on-surface text-[clamp(1.85rem,3.2vw,3.4rem)] leading-tight text-balance">
+                  {{ finalQuestion.enunciado }}
+                </h1>
+              </div>
+              <span class="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-surface-container-low px-4 py-2 text-label-md text-on-surface-variant">
+                <span class="h-2.5 w-2.5 rounded-full bg-outline" aria-hidden="true"></span>
+                Votación finalizada
+              </span>
+            </header>
+
+            <div class="flex-1 w-full max-w-[1500px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] items-center gap-8 lg:gap-14 xl:gap-20">
+              <figure class="flex w-full items-center justify-center" [attr.aria-label]="'Distribución de ' + totalVotes() + ' votos'">
+                <div class="relative w-[min(76vw,560px)] max-w-[58vh] aspect-square final-results-donut">
+                  <svg class="block h-full w-full overflow-visible" viewBox="0 0 480 480" role="img"
+                    [attr.aria-label]="'Gráfico de dona de los resultados de ' + totalVotes() + ' votos'">
+                    <circle cx="240" cy="240" r="175" fill="none" stroke="#e5e7eb" stroke-width="78"></circle>
+                    <g transform="rotate(-90 240 240)">
+                      <circle *ngFor="let segment of donutSegments(); trackBy: trackByFinalResult"
+                        cx="240" cy="240" r="175" fill="none" [attr.stroke]="segment.color" stroke-width="78"
+                        [attr.stroke-dasharray]="segment.arcLength + ' ' + donutCircumference"
+                        [attr.stroke-dashoffset]="segment.dashOffset"></circle>
+                    </g>
+                    <text *ngFor="let segment of donutSegments(); trackBy: trackByFinalResult"
+                      [attr.x]="segment.labelX" [attr.y]="segment.labelY" text-anchor="middle" dominant-baseline="middle"
+                      fill="#ffffff" font-size="19" font-weight="700" class="tabular-nums">
+                      <ng-container *ngIf="segment.percentage >= 8">{{ segment.percentage | number:'1.0-1' }}%</ng-container>
+                    </text>
+                  </svg>
+                  <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span class="font-display-lg text-on-surface text-[clamp(3.5rem,7vw,6rem)] leading-none tabular-nums">{{ totalVotes() }}</span>
+                    <span class="mt-2 font-label-md text-label-md text-on-surface-variant">Total de votos</span>
+                  </div>
+                </div>
+                <figcaption class="sr-only">Distribución porcentual de los votos válidos registrados.</figcaption>
+              </figure>
+
+              <div class="w-full max-w-2xl mx-auto flex flex-col gap-8 sm:gap-10" role="list" aria-label="Desglose de resultados">
+                <div *ngFor="let result of finalResults(); trackBy: trackByFinalResult" class="w-full" role="listitem">
+                  <div class="mb-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-2">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="h-4 w-4 shrink-0 rounded-full" [style.backgroundColor]="result.color" aria-hidden="true"></span>
+                      <h2 class="font-headline-md text-on-surface text-[clamp(1.35rem,2.1vw,2rem)] leading-tight">{{ result.texto_opcion }}</h2>
+                    </div>
+                    <div class="flex shrink-0 items-baseline gap-3 text-right tabular-nums">
+                      <span class="font-voting-number text-on-surface text-[clamp(1.5rem,2.4vw,2.25rem)] leading-none">
+                        {{ result.count }} <span class="font-body-md text-body-md text-on-surface-variant">votos</span>
+                      </span>
+                      <span class="font-headline-md text-on-surface-variant text-[clamp(1.15rem,1.7vw,1.55rem)]">{{ result.percentage | number:'1.0-1' }}%</span>
+                    </div>
+                  </div>
+                  <div class="h-3.5 sm:h-4 w-full overflow-hidden rounded-full bg-surface-container-high"
+                    role="progressbar" [attr.aria-label]="result.texto_opcion + ': ' + result.count + ' votos'"
+                    aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="result.percentage">
+                    <div class="final-results-bar h-full rounded-full"
+                      [style.width.%]="result.percentage" [style.backgroundColor]="result.color"></div>
+                  </div>
                 </div>
               </div>
-              <div class="h-16 w-full bg-surface-variant rounded-full overflow-hidden shadow-inner">
-                <div class="h-full bg-primary rounded-full progress-bar-fill"
-                  [style.width.%]="getOptionPercentage(opcion.id) || 0" [ngClass]="getOpacityClass(i)"></div>
-              </div>
             </div>
-          </div>
+          </section>
 
           <div *ngIf="activeQuestion()?.estado === 'activa' && snapshot()?.show_results_while_open"
             class="w-full max-w-5xl flex flex-col gap-stack-lg animate-fade-in" aria-live="polite">
@@ -107,6 +154,21 @@ import { environment } from '../../../environments/environment';
       </div>
     </div>
   `,
+  styles: [`
+    .final-results-donut { animation: final-results-enter 560ms cubic-bezier(.2,.7,.2,1) both; }
+    .final-results-bar { transform-origin: left center; animation: final-results-fill 680ms cubic-bezier(.2,.7,.2,1) both; }
+    @keyframes final-results-enter {
+      from { opacity: 0; transform: scale(.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes final-results-fill {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .final-results-donut, .final-results-bar { animation: none; }
+    }
+  `],
 })
 export class DisplayComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -120,6 +182,35 @@ export class DisplayComponent implements OnInit {
   activeQuestion = computed(() => this.snapshot()?.question ?? null);
   totalVotes = computed(() => this.snapshot()?.total_votes ?? 0);
   results = computed(() => this.snapshot()?.results ?? []);
+  finalResults = computed(() => {
+    const total = this.totalVotes();
+    return (this.activeQuestion()?.opciones ?? []).map((option) => {
+      const count = this.getOptionCount(option.id);
+      return {
+        ...option,
+        count,
+        percentage: total > 0 ? Math.min(100, count / total * 100) : 0,
+        color: this.getFinalResultColor(option.texto_opcion),
+      };
+    });
+  });
+  readonly donutCircumference = 2 * Math.PI * 175;
+  donutSegments = computed(() => {
+    let offset = 0;
+    return this.finalResults().map((result) => {
+      const arcLength = this.donutCircumference * result.percentage / 100;
+      const midpointAngle = ((offset + arcLength / 2) / this.donutCircumference) * Math.PI * 2 - Math.PI / 2;
+      const segment = {
+        ...result,
+        arcLength,
+        dashOffset: -offset,
+        labelX: 240 + Math.cos(midpointAngle) * 175,
+        labelY: 240 + Math.sin(midpointAngle) * 175,
+      };
+      offset += arcLength;
+      return segment;
+    });
+  });
   displayVotes = signal<number>(0);
   qrCodeDataUrl = signal('');
   snapshotStale = signal(false);
@@ -253,6 +344,19 @@ export class DisplayComponent implements OnInit {
   getOptionPercentage(optionId: string): number {
     const total = this.totalVotes();
     return total > 0 ? (this.getOptionCount(optionId) / total) * 100 : 0;
+  }
+
+  getFinalResultColor(label: string): string {
+    switch (getVotingOptionKind(label)) {
+      case 'favor': return '#15803d';
+      case 'against': return '#dc2626';
+      case 'abstention': return '#6b7280';
+      default: return '#64748b';
+    }
+  }
+
+  trackByFinalResult(_index: number, result: { id: string }): string {
+    return result.id;
   }
 
   getIconName(index: number): string {

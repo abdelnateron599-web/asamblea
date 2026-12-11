@@ -8,6 +8,9 @@ interface PendingVote {
   optionId: string;
 }
 
+const CONTEXT_POLL_INTERVAL_MS = 15_000;
+const CONTEXT_POLL_JITTER_MS = 3_000;
+
 @Component({
   selector: 'app-attendee',
   standalone: true,
@@ -39,10 +42,6 @@ interface PendingVote {
         <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">
           La siguiente pregunta aparecerá aquí cuando comience.
         </p>
-        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
-          class="mt-6 rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
-          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
-        </button>
         <p *ngIf="errorMsg()" class="mt-4 text-sm text-error" role="status" aria-live="polite">{{ errorMsg() }}</p>
       </section>
 
@@ -54,21 +53,13 @@ interface PendingVote {
       <section *ngIf="sessionReady() && activeQuestion()?.estado === 'cerrada' && !assemblyClosed()"
         class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
         <h1 class="text-headline-lg font-bold text-on-surface">Esta votación ha finalizado.</h1>
-        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">Cuando comience otra pregunta, actualiza esta pantalla para participar.</p>
-        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
-          class="mt-6 rounded-xl bg-primary px-5 py-3 font-medium text-on-primary disabled:opacity-50">
-          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
-        </button>
+        <p class="mt-4 max-w-md text-body-lg text-on-surface-variant">La pantalla se actualizará automáticamente cuando comience otra pregunta.</p>
       </section>
 
       <section *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && hasVoted() && voteConfirmedThisSession()"
         class="flex-1 flex flex-col items-center justify-center p-4 text-center animate-fade-in">
         <span class="material-symbols-outlined mb-3 text-5xl text-secondary" aria-hidden="true">task_alt</span>
         <h1 class="text-display-lg font-bold text-on-surface">Tu voto se ha registrado correctamente.</h1>
-        <button type="button" (click)="loadVoterContext()" [disabled]="isCheckingVote() || !navigatorOnLine() || retryAfterSeconds() > 0"
-          class="mt-6 rounded-xl border border-primary px-5 py-3 font-medium text-primary disabled:opacity-50">
-          {{ isCheckingVote() ? 'Actualizando…' : 'Actualizar votación' }}
-        </button>
       </section>
 
       <section *ngIf="sessionReady() && activeQuestion()?.estado === 'activa' && isPendingConfirmation()"
@@ -99,15 +90,16 @@ interface PendingVote {
           </div>
 
           <div class="flex flex-col gap-stack-md w-full">
-            <button *ngFor="let opcion of activeQuestion()?.opciones; let i = index"
+            <button *ngFor="let opcion of activeQuestion()?.opciones"
               type="button" (click)="selectOption(opcion.id)"
               [disabled]="isVoting() || isPendingConfirmation()"
               [attr.aria-pressed]="selectedOptionId() === opcion.id"
-              [ngClass]="getButtonClass(i, opcion.id)"
-              class="w-full min-h-[80px] rounded-[15px] p-4 flex items-center justify-center border-2 outline-none transition-all duration-200">
-              <span class="font-headline-md text-[24px] md:text-headline-md font-bold" [ngClass]="getTextClass(i)">
+              [ngClass]="getButtonClass(opcion.id)"
+              class="relative w-full min-h-[80px] rounded-[15px] p-4 flex items-center justify-center border-2 text-on-surface outline-none transition-colors duration-200 focus-visible:ring-4 focus-visible:ring-primary-container">
+              <span class="font-headline-md text-[24px] md:text-headline-md font-bold">
                 {{ opcion.texto_opcion }}
               </span>
+              <span *ngIf="selectedOptionId() === opcion.id" class="material-symbols-outlined absolute right-5 text-2xl text-primary" aria-hidden="true">check_circle</span>
             </button>
           </div>
 
@@ -146,15 +138,35 @@ export class AttendeeComponent implements OnInit {
   private requestId: string | null = null;
   private lastQuestionId: string | null = null;
   private retryTimer: ReturnType<typeof setInterval> | null = null;
+  private contextPollTimer: ReturnType<typeof setTimeout> | null = null;
+  private contextRetryDelayMs = 0;
 
   constructor() {
-    const updateOnlineState = () => this.navigatorOnLine.set(navigator.onLine);
+    const updateOnlineState = () => {
+      this.navigatorOnLine.set(navigator.onLine);
+      if (navigator.onLine && document.visibilityState === 'visible' && this.sessionReady()) {
+        this.contextRetryDelayMs = 0;
+        void this.loadVoterContext();
+      } else {
+        this.stopContextPolling();
+      }
+    };
+    const updateVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && this.sessionReady()) {
+        void this.loadVoterContext();
+      } else {
+        this.stopContextPolling();
+      }
+    };
     window.addEventListener('online', updateOnlineState);
     window.addEventListener('offline', updateOnlineState);
+    document.addEventListener('visibilitychange', updateVisibility);
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('online', updateOnlineState);
       window.removeEventListener('offline', updateOnlineState);
+      document.removeEventListener('visibilitychange', updateVisibility);
       if (this.retryTimer) clearInterval(this.retryTimer);
+      this.stopContextPolling();
     });
   }
 
@@ -175,6 +187,7 @@ export class AttendeeComponent implements OnInit {
 
   async loadVoterContext(): Promise<void> {
     if (!this.assemblyId() || this.isCheckingVote() || this.retryAfterSeconds() > 0) return;
+    this.stopContextPolling();
     this.isCheckingVote.set(true);
     this.errorMsg.set('');
     try {
@@ -194,6 +207,7 @@ export class AttendeeComponent implements OnInit {
         throw new VotingApiError('invalid_assembly', 400, false);
       }
 
+      this.contextRetryDelayMs = 0;
       this.assemblyClosed.set(false);
       this.sessionReady.set(true);
       this.activeQuestion.set(context.question ?? null);
@@ -237,9 +251,12 @@ export class AttendeeComponent implements OnInit {
       }
     } catch (error) {
       this.errorMsg.set(this.getErrorMessage(error));
+      this.contextRetryDelayMs = Math.min(this.contextRetryDelayMs ? this.contextRetryDelayMs * 2 : 30_000, 60_000);
+      this.contextRetryDelayMs = Math.max(this.contextRetryDelayMs, this.retryAfterSeconds() * 1_000);
       if (!this.sessionReady()) this.activeQuestion.set(null);
     } finally {
       this.isCheckingVote.set(false);
+      this.scheduleContextPoll();
     }
   }
 
@@ -365,6 +382,23 @@ export class AttendeeComponent implements OnInit {
     }, 1000);
   }
 
+  private scheduleContextPoll(): void {
+    this.stopContextPolling();
+    if (!this.sessionReady() || this.assemblyClosed() || !this.assemblyId()
+      || !navigator.onLine || document.visibilityState !== 'visible') return;
+    const baseDelay = Math.max(CONTEXT_POLL_INTERVAL_MS, this.contextRetryDelayMs, this.retryAfterSeconds() * 1_000);
+    const jitter = Math.floor(Math.random() * CONTEXT_POLL_JITTER_MS);
+    this.contextPollTimer = setTimeout(() => {
+      this.contextPollTimer = null;
+      void this.loadVoterContext();
+    }, baseDelay + jitter);
+  }
+
+  private stopContextPolling(): void {
+    if (this.contextPollTimer) clearTimeout(this.contextPollTimer);
+    this.contextPollTimer = null;
+  }
+
   private getErrorMessage(error: unknown): string {
     if (error instanceof VotingApiError && error.code === 'rate_limited') {
       return 'Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.';
@@ -375,21 +409,9 @@ export class AttendeeComponent implements OnInit {
     return 'No se pudo consultar la votación. Revisa tu conexión e inténtalo de nuevo.';
   }
 
-  getButtonClass(index: number, optionId: string): string {
-    const isSelected = this.selectedOptionId() === optionId;
-    const base = index === 0
-      ? 'bg-blue-800 border-transparent'
-      : index === 1
-        ? 'bg-blue-600 border-transparent'
-        : 'bg-blue-200 border-transparent';
-    return isSelected
-      ? `${base} ring-4 ring-primary-container opacity-100`
-      : this.selectedOptionId()
-        ? `${base} opacity-30 grayscale`
-        : base;
-  }
-
-  getTextClass(index: number): string {
-    return index < 2 ? 'text-white' : 'text-blue-900';
+  getButtonClass(optionId: string): string {
+    return this.selectedOptionId() === optionId
+      ? 'bg-primary-fixed border-primary ring-2 ring-primary-container'
+      : 'bg-surface-container-lowest border-outline-variant hover:bg-surface-container-low hover:border-primary';
   }
 }

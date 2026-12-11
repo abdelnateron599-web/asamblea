@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DataService, TallySnapshot } from '../../core/services/data.service';
+import { orderVotingOptions } from '../../core/utils/voting-options';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -289,7 +290,10 @@ export class AssemblyDetailComponent implements OnInit {
       .select('*, survey_options(*)')
       .eq('assembly_id', this.assemblyId)
       .order('orden', { ascending: true });
-    this.questions.set(data || []);
+    this.questions.set((data || []).map((question: any) => ({
+      ...question,
+      survey_options: orderVotingOptions(question.survey_options ?? []),
+    })));
   }
 
   async refreshTallySnapshot() {

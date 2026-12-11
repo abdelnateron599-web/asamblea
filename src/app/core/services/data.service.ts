@@ -1,5 +1,6 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
+import { orderVotingOptions } from '../utils/voting-options';
 
 export interface VotingOption {
   id: string;
@@ -60,13 +61,24 @@ export class VotingApiError extends Error {
 const REQUEST_TIMEOUT_MS = 8_000;
 const MAX_RETRIES = 2;
 const MAX_RETRY_AFTER_MS = 10_000;
+const SAFE_RPC_ERROR_CODES = new Set([
+  'ASSEMBLY_HAS_VOTES',
+  'ASSEMBLY_NOT_FOUND',
+  'ASSEMBLY_HAS_DEPENDENCIES',
+  'ADMIN_REQUIRED',
+]);
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private readonly injector = inject(Injector);
 
-  getVoterContext(assemblyId: string): Promise<VoterContext> {
-    return this.callVoterApi(`/api/voter-context?assembly=${encodeURIComponent(assemblyId)}`);
+  async getVoterContext(assemblyId: string): Promise<VoterContext> {
+    const context = await this.callVoterApi<VoterContext>(`/api/voter-context?assembly=${encodeURIComponent(assemblyId)}`);
+    if (!context.question) return context;
+    return {
+      ...context,
+      question: { ...context.question, opciones: orderVotingOptions(context.question.opciones) },
+    };
   }
 
   castVote(
@@ -85,8 +97,13 @@ export class DataService {
     });
   }
 
-  getAssemblySnapshot(assemblyId: string): Promise<TallySnapshot> {
-    return this.callRpc('get_assembly_snapshot', { p_assembly_id: assemblyId }, true, true);
+  async getAssemblySnapshot(assemblyId: string): Promise<TallySnapshot> {
+    const snapshot = await this.callRpc<TallySnapshot>('get_assembly_snapshot', { p_assembly_id: assemblyId }, true, true);
+    if (!snapshot.question) return snapshot;
+    return {
+      ...snapshot,
+      question: { ...snapshot.question, opciones: orderVotingOptions(snapshot.question.opciones) },
+    };
   }
 
   setLiveResults(assemblyId: string, enabled: boolean): Promise<void> {
@@ -96,8 +113,9 @@ export class DataService {
     }, true, false);
   }
 
-  getAssemblyResults(assemblyId: string): Promise<QuestionResult[]> {
-    return this.callRpc('admin_get_assembly_results', { p_assembly_id: assemblyId }, true, true);
+  async getAssemblyResults(assemblyId: string): Promise<QuestionResult[]> {
+    const results = await this.callRpc<QuestionResult[]>('admin_get_assembly_results', { p_assembly_id: assemblyId }, true, true);
+    return results.map((question) => ({ ...question, options: orderVotingOptions(question.options) }));
   }
 
   saveQuestion(assemblyId: string, questionId: string | null, text: string, options: string[]) {
@@ -209,7 +227,16 @@ export class DataService {
 
         if (!response.ok) {
           const retryable = response.status === 429 || response.status >= 500;
-          const error = new VotingApiError('request_failed', response.status, retryable);
+          let code = 'request_failed';
+          try {
+            const payload = await response.clone().json() as { message?: unknown };
+            if (typeof payload.message === 'string' && SAFE_RPC_ERROR_CODES.has(payload.message)) {
+              code = payload.message;
+            }
+          } catch {
+            // Keep backend details hidden unless they match a safe, user-facing code above.
+          }
+          const error = new VotingApiError(code, response.status, retryable);
           if (!retryTransient || !retryable || attempt >= MAX_RETRIES) throw error;
           const waitMs = this.retryDelay(attempt, response.headers.get('Retry-After'));
           if (waitMs > MAX_RETRY_AFTER_MS) throw error;

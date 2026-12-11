@@ -53,12 +53,55 @@ describe('AttendeeComponent anonymous voting flow', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('input')).toBeNull();
 
     component.selectOption(question.opciones[0].id);
+    expect(component.getButtonClass(question.opciones[0].id)).toContain('bg-primary-fixed');
+    expect(component.getButtonClass(question.opciones[1].id)).toContain('bg-surface-container-lowest');
+    expect(component.getButtonClass(question.opciones[1].id)).not.toMatch(/opacity|grayscale/);
     await component.submitVote();
 
     expect(api.castVote).toHaveBeenCalledTimes(1);
     expect(component.voteConfirmedThisSession()).toBe(true);
     expect(component.isPendingConfirmation()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Actualizar votación');
     fixture.destroy();
+  });
+
+  it('loads a newly started question automatically while the participant page is open', async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const previousVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    const api = {
+      getVoterContext: vi.fn()
+        .mockResolvedValueOnce({ status: 'ready', assembly_id: assemblyId, question: null, has_voted: false })
+        .mockResolvedValueOnce(readyContext()),
+      castVote: vi.fn(),
+    };
+
+    try {
+      configure(api);
+      const fixture = TestBed.createComponent(AttendeeComponent);
+      fixture.detectChanges();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Esperando votación');
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(api.getVoterContext).toHaveBeenCalledTimes(2);
+      expect(fixture.componentInstance.activeQuestion()?.id).toBe(question.id);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(question.enunciado);
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Actualizar votación');
+      fixture.destroy();
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+      if (previousVisibility) Object.defineProperty(document, 'visibilityState', previousVisibility);
+      else Reflect.deleteProperty(document, 'visibilityState');
+    }
   });
 
   it('keeps a timeout pending and stores the same idempotency key across reloads', async () => {
