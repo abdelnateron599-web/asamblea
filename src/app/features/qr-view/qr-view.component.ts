@@ -8,24 +8,26 @@ import * as QRCode from 'qrcode';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="min-h-screen bg-surface flex flex-col items-center justify-center p-6 font-body-md text-on-surface">
-      <div class="bg-surface-container-lowest rounded-[32px] p-10 w-full max-w-md shadow-2xl border border-outline-variant/30 text-center flex flex-col items-center">
-        
-        <h1 class="font-headline-lg text-[28px] text-on-background mb-8 font-bold">Únete a la Votación</h1>
-        
-        <div class="bg-white p-6 rounded-3xl inline-block shadow-sm mb-8 border border-outline-variant/20">
-          <img *ngIf="qrDataUrl()" [src]="qrDataUrl()" alt="QR Code" class="w-72 h-72 object-contain">
-          <div *ngIf="!qrDataUrl()" class="w-72 h-72 flex items-center justify-center text-on-surface-variant skeleton-shimmer rounded-2xl">
-            Cargando QR...
-          </div>
-        </div>
-        
-        <p class="text-base font-body-md text-on-surface-variant max-w-[300px] leading-relaxed mb-4">
-          Abre la cámara de tu celular y escanea este código para ingresar directamente a la sala de votación.
-        </p>
+    <main class="relative h-screen min-h-[100svh] w-full overflow-hidden bg-surface-bright font-body-md text-body-md text-on-surface antialiased">
+      <h1 class="absolute inset-x-4 top-[clamp(1.25rem,4vh,2.75rem)] text-center font-display-lg text-on-surface text-[clamp(2.5rem,4.6vw,4.5rem)] leading-tight text-balance">
+        Escanea para votar
+      </h1>
+
+      <img *ngIf="qrDataUrl()" [src]="qrDataUrl()" alt="Código QR para ingresar a la votación"
+        decoding="async" fetchpriority="high"
+        class="absolute left-1/2 top-1/2 block aspect-square w-[min(72vmin,780px)] max-w-[82vw] max-h-[68svh] -translate-x-1/2 -translate-y-1/2 object-contain">
+      <div *ngIf="!qrDataUrl()"
+        class="absolute left-1/2 top-1/2 flex aspect-square w-[min(72vmin,780px)] max-w-[82vw] max-h-[68svh] -translate-x-1/2 -translate-y-1/2 items-center justify-center text-on-surface-variant"
+        role="status" aria-live="polite">
+        <span class="material-symbols-outlined text-5xl" aria-hidden="true">qr_code_2</span>
+        <span class="sr-only">Preparando el código QR</span>
       </div>
-      
-    </div>
+
+      <p class="absolute inset-x-4 bottom-[clamp(1.25rem,4vh,2.75rem)] flex items-center justify-center gap-2.5 text-center font-body-lg text-body-lg text-on-surface-variant text-[clamp(1.05rem,1.6vw,1.4rem)]">
+        <span class="material-symbols-outlined text-[1.2em]" aria-hidden="true">photo_camera</span>
+        <span>Abre la cámara de tu celular</span>
+      </p>
+    </main>
   `
 })
 export class QrViewComponent implements OnInit {
@@ -48,8 +50,8 @@ export class QrViewComponent implements OnInit {
     url.searchParams.set('assembly', this.assemblyId);
     try {
       this.qrDataUrl.set(await QRCode.toDataURL(url.toString(), {
-        width: 500,
-        margin: 2,
+        width: 1000,
+        margin: 4,
         color: {
           dark: '#001A41',
           light: '#FFFFFF'

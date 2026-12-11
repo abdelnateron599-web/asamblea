@@ -56,10 +56,11 @@ function renderFinalResults(counts: [number, number, number], totalVotes: number
   const rendered = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
   const percentages = [...element.querySelectorAll('[role="progressbar"]')]
     .map((bar) => Number(bar.getAttribute('aria-valuenow')));
+  const breakdown = element.querySelector('[aria-label="Desglose de resultados"]')?.textContent ?? '';
   const segmentColors = [...element.querySelectorAll('svg g circle')]
     .map((segment) => segment.getAttribute('stroke'));
   fixture.destroy();
-  return { rendered, percentages, segmentColors };
+  return { rendered, breakdown, percentages, segmentColors };
 }
 
 describe('DisplayComponent anonymous participation status', () => {
@@ -93,12 +94,14 @@ describe('DisplayComponent anonymous participation status', () => {
     expect(results.rendered).toContain('En contra');
     expect(results.rendered).toContain('Abstención');
     expect(results.percentages).toEqual([0, 0, 0]);
+    expect(results.breakdown).not.toContain('%');
   });
 
   it('keeps the tally and percentages consistent for ties and a 100 percent result', () => {
     const tie = renderFinalResults([2, 2, 0], 4);
     expect(tie.percentages).toEqual([50, 50, 0]);
     expect(tie.rendered).toContain('50');
+    expect(tie.breakdown).not.toContain('%');
 
     const unanimous = renderFinalResults([5, 0, 0], 5);
     expect(unanimous.percentages).toEqual([100, 0, 0]);

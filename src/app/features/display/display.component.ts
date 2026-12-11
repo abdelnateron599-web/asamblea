@@ -116,7 +116,6 @@ import { environment } from '../../../environments/environment';
                       <span class="font-voting-number text-on-surface text-[clamp(1.5rem,2.4vw,2.25rem)] leading-none">
                         {{ result.count }} <span class="font-body-md text-body-md text-on-surface-variant">votos</span>
                       </span>
-                      <span class="font-headline-md text-on-surface-variant text-[clamp(1.15rem,1.7vw,1.55rem)]">{{ result.percentage | number:'1.0-1' }}%</span>
                     </div>
                   </div>
                   <div class="h-3.5 sm:h-4 w-full overflow-hidden rounded-full bg-surface-container-high"
