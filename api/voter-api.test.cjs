@@ -2,12 +2,19 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const voterContext = require('./voter-context');
 const submitVote = require('./submit-vote');
-const { readJsonBody } = require('./_lib/voter-session');
+const { classifyServerFailure, readJsonBody } = require('./_lib/voter-session');
 
 const assemblyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const questionId = '11111111-1111-4111-8111-111111111111';
 const optionId = '22222222-2222-4222-8222-222222222222';
 const requestId = '33333333-3333-4333-8333-333333333333';
+
+test('classifies backend failures without returning sensitive details', () => {
+  assert.equal(classifyServerFailure(new Error('SERVER_DATABASE_CONFIGURATION_MISSING')), 'supabase_server_config_missing');
+  assert.equal(classifyServerFailure(new Error('DATABASE_REQUEST_FAILED_401')), 'supabase_http_401');
+  assert.equal(classifyServerFailure(new Error('DATABASE_REQUEST_FAILED_404')), 'supabase_http_404');
+  assert.equal(classifyServerFailure(new Error('DATABASE_REQUEST_FAILED_401 service-role-secret')), 'internal_error');
+});
 
 function configureServer() {
   process.env.SUPABASE_URL = 'https://isolated-project.supabase.co';

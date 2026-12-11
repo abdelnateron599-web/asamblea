@@ -2,6 +2,7 @@ const {
   UUID_PATTERN,
   callSupabaseRpc,
   hasSameOrigin,
+  logServerFailure,
   readJsonBody,
   sendJson,
   setNoStoreHeaders,
@@ -48,7 +49,8 @@ module.exports = async function submitVote(req, res) {
     }
     if (result.status === 'rate_limited') return sendJson(res, 429, result);
     return sendJson(res, 200, result);
-  } catch {
+  } catch (error) {
+    logServerFailure('submit-vote', error);
     return sendJson(res, 503, { error: 'voting_temporarily_unavailable' });
   }
 };

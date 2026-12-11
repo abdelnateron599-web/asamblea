@@ -156,18 +156,37 @@ async function callSupabaseRpc(functionName, payload) {
     } catch {
       throw new Error('DATABASE_INVALID_RESPONSE');
     }
-    if (!response.ok) throw new Error('DATABASE_REQUEST_FAILED');
+    if (!response.ok) throw new Error(`DATABASE_REQUEST_FAILED_${response.status}`);
     return data;
   } finally {
     clearTimeout(timeout);
   }
 }
 
+function classifyServerFailure(error) {
+  const message = String(error?.message || '');
+  if (message === 'VOTER_COOKIE_SECRET is not configured') return 'cookie_secret_missing';
+  if (message === 'SERVER_DATABASE_CONFIGURATION_MISSING') return 'supabase_server_config_missing';
+  if (message === 'SERVER_DATABASE_CONFIGURATION_INVALID') return 'supabase_url_invalid';
+  if (message === 'DATABASE_INVALID_RESPONSE') return 'supabase_invalid_response';
+  const httpStatus = message.match(/^DATABASE_REQUEST_FAILED_(\d{3})$/);
+  if (httpStatus) return `supabase_http_${httpStatus[1]}`;
+  if (error?.name === 'AbortError') return 'supabase_timeout';
+  if (error instanceof TypeError) return 'supabase_network_error';
+  return 'internal_error';
+}
+
+function logServerFailure(route, error) {
+  console.error(`[${route}] ${classifyServerFailure(error)}`);
+}
+
 module.exports = {
+  classifyServerFailure,
   UUID_PATTERN,
   callSupabaseRpc,
   getOrCreateParticipant,
   hasSameOrigin,
+  logServerFailure,
   readJsonBody,
   sendJson,
   setNoStoreHeaders,

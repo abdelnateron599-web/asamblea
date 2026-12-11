@@ -3,6 +3,7 @@ const {
   callSupabaseRpc,
   getOrCreateParticipant,
   hasSameOrigin,
+  logServerFailure,
   sendJson,
   setNoStoreHeaders,
 } = require('./_lib/voter-session');
@@ -36,7 +37,8 @@ module.exports = async function voterContext(req, res) {
       return sendJson(res, 429, context);
     }
     return sendJson(res, 200, context);
-  } catch {
+  } catch (error) {
+    logServerFailure('voter-context', error);
     return sendJson(res, 503, { error: 'voting_temporarily_unavailable' });
   }
 };
