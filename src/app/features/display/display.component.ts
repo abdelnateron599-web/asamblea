@@ -64,30 +64,30 @@ import { environment } from '../../../environments/environment';
           </div>
 
           <section *ngIf="activeQuestion()?.estado === 'cerrada' && activeQuestion() as finalQuestion"
-            class="flex-1 w-full max-w-[1680px] mx-auto flex flex-col gap-8 lg:gap-10 px-5 sm:px-8 lg:px-12 py-8 lg:py-10"
+            class="flex-1 w-full max-w-[1680px] mx-auto flex flex-col gap-4 lg:gap-5 px-4 sm:px-8 lg:px-12 py-4 sm:py-5 lg:py-6"
             aria-labelledby="final-question-title">
-            <header class="w-full max-w-[1500px] mx-auto flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div class="max-w-5xl">
-                <span class="font-label-md text-label-md text-primary uppercase tracking-widest mb-3 block">Resultados finales</span>
-                <h1 id="final-question-title" class="font-display-lg text-on-surface text-[clamp(1.85rem,3.2vw,3.4rem)] leading-tight text-balance">
+            <header class="w-full max-w-[1500px] mx-auto grid grid-cols-1 place-items-center gap-2 text-center sm:grid-cols-[minmax(0,1fr)_minmax(0,4fr)_minmax(0,1fr)] sm:gap-3">
+              <div class="w-full max-w-5xl text-center sm:col-start-2">
+                <span class="font-label-md text-label-md text-primary uppercase tracking-widest mb-2 block">Resultados finales</span>
+                <h1 id="final-question-title" class="font-display-lg font-semibold text-on-surface text-[clamp(1.85rem,3.2vw,3.4rem)] leading-tight text-balance">
                   {{ finalQuestion.enunciado }}
                 </h1>
               </div>
-              <span class="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-surface-container-low px-4 py-2 text-label-md text-on-surface-variant">
+              <span class="inline-flex shrink-0 items-center gap-2 rounded-full bg-surface-container-low px-4 py-2 text-label-md text-on-surface-variant sm:col-start-3 sm:row-start-1 sm:justify-self-end">
                 <span class="h-2.5 w-2.5 rounded-full bg-outline" aria-hidden="true"></span>
                 Votación finalizada
               </span>
             </header>
 
-            <div class="flex-1 w-full max-w-[1500px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] items-center gap-8 lg:gap-14 xl:gap-20">
+            <div class="flex-1 min-h-0 w-full max-w-[1500px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] items-center gap-5 lg:gap-10 xl:gap-14">
               <figure class="flex w-full items-center justify-center" [attr.aria-label]="'Distribución de ' + totalVotes() + ' votos'">
-                <div class="relative w-[min(76vw,560px)] max-w-[58vh] aspect-square final-results-donut">
+                <div class="relative w-[min(76vw,640px)] max-w-[62vh] aspect-square final-results-donut">
                   <svg class="block h-full w-full overflow-visible" viewBox="0 0 480 480" role="img"
                     [attr.aria-label]="'Gráfico de dona de los resultados de ' + totalVotes() + ' votos'">
-                    <circle cx="240" cy="240" r="175" fill="none" stroke="#e5e7eb" stroke-width="78"></circle>
+                    <circle cx="240" cy="240" r="175" fill="none" stroke="#e5e7eb" stroke-width="84"></circle>
                     <g transform="rotate(-90 240 240)">
                       <circle *ngFor="let segment of donutSegments(); trackBy: trackByFinalResult"
-                        cx="240" cy="240" r="175" fill="none" [attr.stroke]="segment.color" stroke-width="78"
+                        cx="240" cy="240" r="175" fill="none" [attr.stroke]="segment.color" stroke-width="84"
                         [attr.stroke-dasharray]="segment.arcLength + ' ' + donutCircumference"
                         [attr.stroke-dashoffset]="segment.dashOffset"></circle>
                     </g>
@@ -98,28 +98,31 @@ import { environment } from '../../../environments/environment';
                     </text>
                   </svg>
                   <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span class="font-display-lg text-on-surface text-[clamp(3.5rem,7vw,6rem)] leading-none tabular-nums">{{ totalVotes() }}</span>
+                    <span class="font-display-lg font-bold text-on-surface text-[clamp(3.5rem,7vw,6rem)] leading-none tabular-nums">{{ totalVotes() }}</span>
                     <span class="mt-2 font-label-md text-label-md text-on-surface-variant">Total de votos</span>
                   </div>
                 </div>
                 <figcaption class="sr-only">Distribución porcentual de los votos válidos registrados.</figcaption>
               </figure>
 
-              <div class="w-full max-w-2xl mx-auto flex flex-col gap-8 sm:gap-10" role="list" aria-label="Desglose de resultados">
+              <div class="w-full max-w-2xl mx-auto flex flex-col gap-5 sm:gap-6" role="list" aria-label="Desglose de resultados">
                 <div *ngFor="let result of finalResults(); trackBy: trackByFinalResult" class="w-full" role="listitem">
-                  <div class="mb-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-2">
+                  <div class="mb-2.5 flex items-center justify-between gap-4">
                     <div class="flex min-w-0 items-center gap-3">
                       <span class="h-4 w-4 shrink-0 rounded-full" [style.backgroundColor]="result.color" aria-hidden="true"></span>
-                      <h2 class="font-headline-md text-on-surface text-[clamp(1.35rem,2.1vw,2rem)] leading-tight">{{ result.texto_opcion }}</h2>
+                      <div class="min-w-0">
+                        <h2 class="font-headline-md font-semibold text-on-surface text-[clamp(1.35rem,2.1vw,2rem)] leading-tight">{{ result.texto_opcion }}</h2>
+                        <span class="mt-1 block font-body-md text-body-md text-on-surface-variant tabular-nums">
+                          {{ result.count }} {{ getVoteNoun(result.count) }}
+                        </span>
+                      </div>
                     </div>
-                    <div class="flex shrink-0 items-baseline gap-3 text-right tabular-nums">
-                      <span class="font-voting-number text-on-surface text-[clamp(1.5rem,2.4vw,2.25rem)] leading-none">
-                        {{ result.count }} <span class="font-body-md text-body-md text-on-surface-variant">votos</span>
-                      </span>
-                    </div>
+                    <span class="shrink-0 font-voting-number font-bold text-on-surface text-[clamp(1.75rem,3vw,2.5rem)] leading-none tabular-nums">
+                      {{ result.percentage | number:'1.0-1' }}%
+                    </span>
                   </div>
-                  <div class="h-3.5 sm:h-4 w-full overflow-hidden rounded-full bg-surface-container-high"
-                    role="progressbar" [attr.aria-label]="result.texto_opcion + ': ' + result.count + ' votos'"
+                  <div class="h-3.5 sm:h-4 w-full overflow-hidden rounded-full bg-[#d1d5db]"
+                    role="progressbar" [attr.aria-label]="result.texto_opcion + ': ' + result.count + ' ' + getVoteNoun(result.count)"
                     aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="result.percentage">
                     <div class="final-results-bar h-full rounded-full"
                       [style.width.%]="result.percentage" [style.backgroundColor]="result.color"></div>
@@ -195,9 +198,16 @@ export class DisplayComponent implements OnInit {
   });
   readonly donutCircumference = 2 * Math.PI * 175;
   donutSegments = computed(() => {
+    const results = this.finalResults();
+    const nonzeroSegments = results.filter((result) => result.percentage > 0);
+    const smallestArcLength = nonzeroSegments.length
+      ? Math.min(...nonzeroSegments.map((result) => this.donutCircumference * result.percentage / 100))
+      : 0;
+    const segmentGap = nonzeroSegments.length > 1 ? Math.min(8, smallestArcLength / 2) : 0;
     let offset = 0;
-    return this.finalResults().map((result) => {
-      const arcLength = this.donutCircumference * result.percentage / 100;
+    return results.map((result) => {
+      const fullArcLength = this.donutCircumference * result.percentage / 100;
+      const arcLength = fullArcLength > 0 ? fullArcLength - segmentGap : 0;
       const midpointAngle = ((offset + arcLength / 2) / this.donutCircumference) * Math.PI * 2 - Math.PI / 2;
       const segment = {
         ...result,
@@ -206,7 +216,7 @@ export class DisplayComponent implements OnInit {
         labelX: 240 + Math.cos(midpointAngle) * 175,
         labelY: 240 + Math.sin(midpointAngle) * 175,
       };
-      offset += arcLength;
+      offset += fullArcLength;
       return segment;
     });
   });
@@ -338,6 +348,10 @@ export class DisplayComponent implements OnInit {
 
   getOptionCount(optionId: string): number {
     return this.results().find((result) => result.optionId === optionId)?.count ?? 0;
+  }
+
+  getVoteNoun(count: number): string {
+    return count === 1 ? 'voto' : 'votos';
   }
 
   getOptionPercentage(optionId: string): number {

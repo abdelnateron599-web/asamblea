@@ -8,23 +8,26 @@ import * as QRCode from 'qrcode';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <main class="relative h-screen min-h-[100svh] w-full overflow-hidden bg-surface-bright font-body-md text-body-md text-on-surface antialiased">
-      <h1 class="absolute inset-x-4 top-[clamp(1.25rem,4vh,2.75rem)] text-center font-display-lg text-on-surface text-[clamp(2.5rem,4.6vw,4.5rem)] leading-tight text-balance">
+    <main class="flex h-screen min-h-[100svh] w-full flex-col items-center justify-center gap-y-[clamp(0.75rem,2vh,1.25rem)] overflow-hidden bg-surface-bright mesh-bg px-4 py-4 font-body-md text-body-md text-on-surface antialiased">
+      <h1 class="shrink-0 text-center font-display-lg font-semibold text-on-surface text-[clamp(2.5rem,4.6vw,4.5rem)] leading-tight text-balance">
         Escanea para votar
       </h1>
 
-      <img *ngIf="qrDataUrl()" [src]="qrDataUrl()" alt="Código QR para ingresar a la votación"
-        decoding="async" fetchpriority="high"
-        class="absolute left-1/2 top-1/2 block aspect-square w-[min(72vmin,780px)] max-w-[82vw] max-h-[68svh] -translate-x-1/2 -translate-y-1/2 object-contain">
-      <div *ngIf="!qrDataUrl()"
-        class="absolute left-1/2 top-1/2 flex aspect-square w-[min(72vmin,780px)] max-w-[82vw] max-h-[68svh] -translate-x-1/2 -translate-y-1/2 items-center justify-center text-on-surface-variant"
-        role="status" aria-live="polite">
-        <span class="material-symbols-outlined text-5xl" aria-hidden="true">qr_code_2</span>
-        <span class="sr-only">Preparando el código QR</span>
+      <div class="flex min-h-0 w-full items-center justify-center">
+        <div *ngIf="qrDataUrl()" class="aspect-square w-[min(68svh,780px)] max-w-[82vw] overflow-hidden rounded-[28px] bg-white">
+          <img [src]="qrDataUrl()" alt="Código QR para ingresar a la votación" decoding="async" fetchpriority="high"
+            class="block h-full w-full object-contain">
+        </div>
+        <div *ngIf="!qrDataUrl()"
+          class="flex aspect-square w-[min(68svh,780px)] max-w-[82vw] items-center justify-center overflow-hidden rounded-[28px] bg-white text-on-surface-variant"
+          role="status" aria-live="polite">
+          <span class="material-symbols-outlined text-5xl" aria-hidden="true">qr_code_2</span>
+          <span class="sr-only">Preparando el código QR</span>
+        </div>
       </div>
 
-      <p class="absolute inset-x-4 bottom-[clamp(1.25rem,4vh,2.75rem)] flex items-center justify-center gap-2.5 text-center font-body-lg text-body-lg text-on-surface-variant text-[clamp(1.05rem,1.6vw,1.4rem)]">
-        <span class="material-symbols-outlined text-[1.2em]" aria-hidden="true">photo_camera</span>
+      <p class="flex shrink-0 items-center justify-center gap-2.5 text-center font-body-lg text-body-lg text-on-surface-variant text-[clamp(1.25rem,2vw,1.75rem)] leading-tight">
+        <span class="material-symbols-outlined text-[1.1em]" aria-hidden="true">photo_camera</span>
         <span>Abre la cámara de tu celular</span>
       </p>
     </main>
