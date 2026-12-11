@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import * as QRCode from 'qrcode';
 import { DataService, TallySnapshot } from '../../core/services/data.service';
@@ -47,21 +47,37 @@ import { environment } from '../../../environments/environment';
         <main *ngIf="activeQuestion()" class="flex-1 w-full"
           [ngClass]="activeQuestion()?.estado === 'cerrada'
             ? 'flex min-h-0 flex-col'
-            : 'flex flex-col justify-start items-center px-section-gap max-w-[1400px] mx-auto pb-section-gap pt-12 md:pt-16 slide-up-fade'">
-          <div *ngIf="activeQuestion()?.estado === 'activa'" class="w-full max-w-5xl text-center mb-8">
-            <span class="font-label-md text-label-md text-primary uppercase tracking-widest mb-stack-md block">Pregunta de votación</span>
-            <h1 class="font-display-lg text-display-lg text-on-surface leading-tight text-balance">{{ activeQuestion()?.enunciado }}</h1>
-          </div>
+            : 'mx-auto flex min-h-0 w-full max-w-[1600px] flex-col items-center justify-between px-5 py-[clamp(1rem,4vh,2.5rem)] sm:px-8 lg:px-12'">
+          <header *ngIf="activeQuestion()?.estado === 'activa'"
+            class="flex w-full max-w-[1500px] shrink-0 items-center justify-between gap-5">
+            <span class="font-label-md text-label-md font-semibold text-on-surface-variant uppercase tracking-[0.16em]">
+              VOTACIÓN EN CURSO
+            </span>
+            <span class="inline-flex shrink-0 items-center gap-2.5 font-label-md text-label-md font-medium text-on-surface-variant">
+              <span class="h-2.5 w-2.5 rounded-full bg-[#15803d]" aria-hidden="true"></span>
+              En vivo
+            </span>
+          </header>
 
-          <div *ngIf="activeQuestion()?.estado === 'activa'" class="w-full flex flex-col items-center justify-center animate-fade-in my-8">
-            <span class="font-label-md text-[18px] text-on-surface-variant uppercase tracking-[0.2em] mb-4">Participación registrada</span>
-            <span class="font-display-lg text-[180px] md:text-[240px] text-on-surface leading-none font-bold mb-4"
-              style="text-shadow: 0 0 40px rgba(29, 78, 216, 0.15);">{{ displayVotes() }}</span>
-            <div class="flex items-center gap-3">
-              <span class="w-3 h-3 rounded-full bg-error pulse-indicator shadow-[0_0_8px_rgba(186,26,26,0.6)]"></span>
-              <span class="font-body-lg text-body-lg text-on-surface-variant">La votación está en curso</span>
+          <section *ngIf="activeQuestion()?.estado === 'activa'"
+            class="flex w-full flex-1 flex-col items-center justify-center px-2 py-4 text-center">
+            <h1 class="w-full max-w-[1300px] font-display-lg font-semibold text-on-surface text-[clamp(2rem,4.3vw,4.25rem)] leading-tight text-balance">
+              {{ activeQuestion()?.enunciado }}
+            </h1>
+            <div class="mt-[clamp(1.5rem,4vh,3rem)] flex flex-col items-center">
+              <span #voteCount class="font-display-lg font-semibold text-on-surface text-[clamp(8rem,26vh,18rem)] leading-none tabular-nums">
+                {{ displayVotes() }}
+              </span>
+              <span class="mt-[clamp(0.75rem,2vh,1.25rem)] font-headline-md font-medium text-on-surface-variant text-[clamp(1.25rem,2vw,1.75rem)] leading-tight">
+                Votos registrados
+              </span>
             </div>
-          </div>
+          </section>
+
+          <p *ngIf="activeQuestion()?.estado === 'activa'"
+            class="shrink-0 text-center font-body-lg text-body-lg text-on-surface-variant text-[clamp(1.125rem,1.7vw,1.5rem)]">
+            La votación continúa abierta.
+          </p>
 
           <section *ngIf="activeQuestion()?.estado === 'cerrada' && activeQuestion() as finalQuestion"
             class="flex-1 w-full max-w-[1680px] mx-auto flex flex-col gap-4 lg:gap-5 px-4 sm:px-8 lg:px-12 py-4 sm:py-5 lg:py-6"
@@ -132,26 +148,6 @@ import { environment } from '../../../environments/environment';
             </div>
           </section>
 
-          <div *ngIf="activeQuestion()?.estado === 'activa' && snapshot()?.show_results_while_open"
-            class="w-full max-w-5xl flex flex-col gap-stack-lg animate-fade-in" aria-live="polite">
-            <h2 class="font-headline-md text-headline-md text-on-surface text-center">Resultados en vivo</h2>
-            <div *ngFor="let opcion of activeQuestion()?.opciones; let i = index" class="w-full group mt-stack-md">
-              <div class="flex justify-between items-end mb-stack-sm px-2">
-                <h3 class="font-headline-lg text-headline-lg text-on-surface flex items-center gap-stack-sm">
-                  <span class="material-symbols-outlined" [ngClass]="getIconColor(i)" style="font-variation-settings: 'FILL' 1;">{{ getIconName(i) }}</span>
-                  {{ opcion.texto_opcion }}
-                </h3>
-                <div class="text-right">
-                  <span class="font-headline-lg text-headline-lg text-on-surface">{{ getOptionCount(opcion.id) }} votos</span>
-                  <span class="font-headline-md text-headline-md text-on-surface-variant ml-2">{{ getOptionPercentage(opcion.id) | number:'1.0-1' }}%</span>
-                </div>
-              </div>
-              <div class="h-12 w-full bg-surface-variant rounded-full overflow-hidden shadow-inner">
-                <div class="h-full bg-primary rounded-full progress-bar-fill"
-                  [style.width.%]="getOptionPercentage(opcion.id) || 0" [ngClass]="getOpacityClass(i)"></div>
-              </div>
-            </div>
-          </div>
         </main>
       </div>
     </div>
@@ -183,6 +179,8 @@ export class DisplayComponent implements OnInit {
   snapshot = signal<TallySnapshot | null>(null);
   activeQuestion = computed(() => this.snapshot()?.question ?? null);
   totalVotes = computed(() => this.snapshot()?.total_votes ?? 0);
+  @ViewChild('voteCount') private voteCountElement?: ElementRef<HTMLSpanElement>;
+  private voteCountAnimation: Animation | null = null;
   results = computed(() => this.snapshot()?.results ?? []);
   finalResults = computed(() => {
     const total = this.totalVotes();
@@ -253,6 +251,7 @@ export class DisplayComponent implements OnInit {
     window.addEventListener('offline', onOffline);
     this.destroyRef.onDestroy(() => {
       this.stopPolling();
+      this.voteCountAnimation?.cancel();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
@@ -306,19 +305,27 @@ export class DisplayComponent implements OnInit {
     }
   }
   animateVotes(target: number): void {
-    const start = this.displayVotes();
-    const difference = target - start;
-    if (difference === 0) return;
-    const duration = 800;
-    const startTime = performance.now();
-    const step = (currentTime: number) => {
-      const progress = Math.min((currentTime - startTime) / duration, 1);
-      const easeOut = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      this.displayVotes.set(Math.floor(start + difference * easeOut));
-      if (progress < 1) requestAnimationFrame(step);
-      else this.displayVotes.set(target);
+    if (target === this.displayVotes()) return;
+
+    this.displayVotes.set(target);
+    this.voteCountAnimation?.cancel();
+    this.voteCountAnimation = null;
+
+    const element = this.voteCountElement?.nativeElement;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (!element || typeof element.animate !== 'function' || prefersReducedMotion) return;
+
+    const animation = element.animate(
+      [
+        { opacity: 0.78, transform: 'translateY(0.06em) scale(0.99)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ],
+      { duration: 220, easing: 'ease-out' },
+    );
+    this.voteCountAnimation = animation;
+    animation.onfinish = () => {
+      if (this.voteCountAnimation === animation) this.voteCountAnimation = null;
     };
-    requestAnimationFrame(step);
   }
 
   private scheduleNextPoll(delay = this.pollIntervalMs): void {
@@ -354,11 +361,6 @@ export class DisplayComponent implements OnInit {
     return count === 1 ? 'voto' : 'votos';
   }
 
-  getOptionPercentage(optionId: string): number {
-    const total = this.totalVotes();
-    return total > 0 ? (this.getOptionCount(optionId) / total) * 100 : 0;
-  }
-
   getFinalResultColor(label: string): string {
     switch (getVotingOptionKind(label)) {
       case 'favor': return '#15803d';
@@ -372,19 +374,4 @@ export class DisplayComponent implements OnInit {
     return result.id;
   }
 
-  getIconName(index: number): string {
-    if (index === 0) return 'check_circle';
-    if (index === 1) return 'cancel';
-    return 'do_not_disturb_on';
-  }
-
-  getIconColor(index: number): string {
-    if (index === 0) return 'text-secondary';
-    if (index === 1) return 'text-error';
-    return 'text-outline';
-  }
-
-  getOpacityClass(index: number): string {
-    return index < 2 ? '' : 'opacity-60';
-  }
 }
