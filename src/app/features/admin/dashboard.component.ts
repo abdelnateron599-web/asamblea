@@ -314,15 +314,13 @@ export class DashboardComponent implements OnInit {
 
   async deleteAssembly(id: string, name: string) {
     if (this.deletingAssemblyId()) return;
-    if (!confirm(`¿Eliminar "${name}"? Solo se pueden eliminar asambleas sin votos; los registros con votos se conservan.`)) return;
+    if (!confirm(`¿Eliminar permanentemente "${name}"? También se borrarán todas sus preguntas y votos. Esta acción no se puede deshacer.`)) return;
     this.deletingAssemblyId.set(id);
     try {
       await this.data.deleteAssembly(id);
       this.assemblies.update((assemblies) => assemblies.filter((assembly) => assembly.id !== id));
     } catch (error) {
-      if (error instanceof VotingApiError && error.code === 'ASSEMBLY_HAS_VOTES') {
-        this.alertMsg.set('Esta asamblea tiene votos registrados y se conserva para proteger el historial.');
-      } else if (error instanceof VotingApiError && error.code === 'ASSEMBLY_NOT_FOUND') {
+      if (error instanceof VotingApiError && error.code === 'ASSEMBLY_NOT_FOUND') {
         this.alertMsg.set('La asamblea ya no existe. Actualiza el panel para sincronizar la lista.');
       } else {
         this.alertMsg.set('No se pudo eliminar la asamblea. Verifica la conexión y que la migración de borrado esté aplicada en Supabase.');
